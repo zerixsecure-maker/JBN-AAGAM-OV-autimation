@@ -1,5 +1,5 @@
 import { saveSettings, syncNow } from '../actions';
-import { requireMember } from '@/lib/auth';
+import { requireAccess } from '@/lib/access';
 import { getSettings } from '@/lib/data';
 import { driveConfigured } from '@/lib/drive';
 import { formatDate } from '@/lib/dates';
@@ -7,7 +7,7 @@ import Flash from '@/components/Flash';
 import Submit from '@/components/Submit';
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ msg?: string; err?: string }> }) {
-  const me = await requireMember();
+  await requireAccess();
   const s = await getSettings();
   return (
     <>
@@ -15,15 +15,13 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ m
       <Flash {...await searchParams} />
       <section className="card">
         <h2>Meeting cycle</h2>
-        <p className="muted">Next meeting: {formatDate(s.meeting)}. {me.role !== 'admin' && 'Only an admin can change this.'}</p>
-        {me.role === 'admin' && (
+        <p className="muted">Next meeting: {formatDate(s.meeting)}.</p>
           <form action={saveSettings} className="two">
             <label>A meeting date to count from<input type="date" name="meeting" defaultValue={s.meeting} required /></label>
             <label>Days between meetings<input type="number" name="interval" min={7} max={60} defaultValue={s.interval} required /></label>
             <label>Days to vote after an OV<input type="number" name="vote_days" min={1} max={14} defaultValue={s.voteDays} required /></label>
             <div><Submit>Save</Submit></div>
           </form>
-        )}
       </section>
       <section className="card">
         <h2>Google Drive backup</h2>

@@ -37,27 +37,27 @@ export async function buildTabs() {
   const links = (id: number, kind: DocKind) =>
     docs.filter((d) => d.visitor_id === id && d.kind === kind).map((d) => d.drive_url || '(upload pending)').join('\n');
   const votes = await q(
-    `SELECT vt.visitor_id, v.name AS visitor, m.name AS member, vt.vote, vt.comment, r.name AS recorded_by, vt.updated_at
+    `SELECT vt.visitor_id, v.name AS visitor, m.name AS member, vt.vote, vt.comment, vt.updated_at
      FROM votes vt JOIN visitors v ON v.id = vt.visitor_id JOIN members m ON m.id = vt.member_id
-     JOIN members r ON r.id = vt.recorded_by ORDER BY vt.visitor_id, m.name`);
+     ORDER BY vt.visitor_id, m.name`);
   const when = (d: Date) => d.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
   return [
     {
       name: 'Tracker',
       headers: ['Ticket', 'Visitor', 'Company', 'Category', 'Contact', 'Email', 'Sponsor', 'Visit date', 'Interested', 'Stage',
         'OV members', 'OV date', 'OV time', 'OV mode', 'OV due', 'OV done on', 'Vote due', 'Votes yes', 'Votes no',
-        'References', 'Positives', 'Negatives', 'Recommendation', 'Conclusion', 'Decision note', 'Decided on', 'Induction date',
+        'References', 'Positives', 'Negatives', 'Recommendation', 'Conclusion', 'Approved for OV by', 'Decided by', 'Decision note', 'Decided on', 'Induction date',
         'Inducted', ...Object.values(DOC_KINDS), 'Drive folder', 'Last updated'],
       rows: visitors.map((v) => [ticketCode(v.id), v.name, v.company, v.category, v.phone, v.email, v.sponsor, v.visit_date,
         v.interested, STAGES[v.stage as Stage], v.assignees.join(', '), v.ov_date ?? '', v.ov_time, v.ov_mode, v.ov_due ?? '',
         v.ov_done_on ?? '', v.vote_due ?? '', v.yes, v.no, v.references_note, v.positives, v.negatives, v.recommendation,
-        v.conclusion, v.decision_note, v.decided_on ?? '', v.induction_date ?? '', v.inducted ? 'Yes' : '',
+        v.conclusion, v.reviewed_by, v.decided_by, v.decision_note, v.decided_on ?? '', v.induction_date ?? '', v.inducted ? 'Yes' : '',
         links(v.id, 'orientation'), links(v.id, 'ov'), links(v.id, 'photos'), v.drive_folder_url, when(v.updated_at)]),
     },
     {
       name: 'Votes',
-      headers: ['Ticket', 'Visitor', 'Member', 'Vote', 'Comment', 'Recorded by', 'Updated'],
-      rows: votes.map((r) => [ticketCode(r.visitor_id), r.visitor, r.member, r.vote, r.comment, r.recorded_by, when(r.updated_at)]),
+      headers: ['Ticket', 'Visitor', 'Member', 'Vote', 'Comment', 'Updated'],
+      rows: votes.map((r) => [ticketCode(r.visitor_id), r.visitor, r.member, r.vote, r.comment, when(r.updated_at)]),
     },
   ];
 }

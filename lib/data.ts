@@ -7,7 +7,7 @@ export type Visitor = {
   ov_due: string | null; ov_date: string | null; ov_time: string; ov_mode: 'physical' | 'virtual';
   ov_done_on: string | null; vote_due: string | null;
   references_note: string; positives: string; negatives: string; recommendation: '' | 'yes' | 'no'; conclusion: string;
-  decision_note: string; decided_on: string | null; induction_date: string | null; inducted: boolean;
+  reviewed_by: string; decided_by: string; decision_note: string; decided_on: string | null; induction_date: string | null; inducted: boolean;
   drive_folder_url: string; updated_at: Date;
   assignee_ids: number[]; assignees: string[]; yes: number; no: number; abstain: number;
 };

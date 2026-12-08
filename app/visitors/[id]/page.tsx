@@ -3,7 +3,7 @@ import {
   castVote, decide, deleteVisitor, editVisitor, extendVoting, reopen, reviewVisitor, saveInduction,
   saveObservations, scheduleOv,
 } from '../../actions';
-import { requireMember } from '@/lib/auth';
+import { requireAccess } from '@/lib/access';
 import { activeMembers, getSettings, getVisitor, listVisitors } from '@/lib/data';
 import { q } from '@/lib/db';
 import { formatDate } from '@/lib/dates';
@@ -15,19 +15,20 @@ import Upload from '@/components/Upload';
 import Copy from '@/components/Copy';
 import Flash from '@/components/Flash';
 import Submit from '@/components/Submit';
+import MemberSelect from '@/components/MemberSelect';
 
 const digits = (s: string) => s.replace(/\D/g, '').slice(-10);
 
 export default async function Page({ params, searchParams }: {
   params: Promise<{ id: string }>; searchParams: Promise<{ msg?: string; err?: string }>;
 }) {
-  const me = await requireMember();
+  await requireAccess();
   const v = await getVisitor(Number((await params).id));
   if (!v) notFound();
   const [members, s, all, votes, docs, history] = await Promise.all([
     activeMembers(), getSettings(), listVisitors(),
-    q('SELECT vt.*, m.name, r.name AS recorder FROM votes vt JOIN members m ON m.id=vt.member_id JOIN members r ON r.id=vt.recorded_by WHERE visitor_id=$1 ORDER BY m.name', [v.id]),
-    q('SELECT d.id, d.kind, d.filename, d.size, d.drive_url, d.created_at, m.name FROM documents d JOIN members m ON m.id=d.uploaded_by WHERE visitor_id=$1 ORDER BY d.id', [v.id]),
+    q('SELECT vt.*, m.name FROM votes vt JOIN members m ON m.id=vt.member_id WHERE visitor_id=$1 ORDER BY m.name', [v.id]),
+    q('SELECT id, kind, filename, size, drive_url FROM documents WHERE visitor_id=$1 ORDER BY id', [v.id]),
     q('SELECT a.action, a.created_at, m.name FROM activity a LEFT JOIN members m ON m.id=a.member_id WHERE visitor_id=$1 ORDER BY a.id DESC', [v.id]),
   ]);
   const id = <input type="hidden" name="id" value={v.id} />;
@@ -38,7 +39,6 @@ export default async function Page({ params, searchParams }: {
     !['rejected', 'dropped'].includes(o.stage) && o.category.toLowerCase() === v.category.toLowerCase()) : [];
   const load = (memberId: number) => all.filter((o) => o.stage === 'ov_pending' && o.assignee_ids.includes(memberId)).length;
   const waiting = members.filter((m) => !votes.some((x) => x.member_id === m.id));
-  const mine = votes.find((x) => x.member_id === me.id);
 
   const observations = (
     <>
@@ -69,6 +69,12 @@ export default async function Page({ params, searchParams }: {
         {v.phone && <><a href={`tel:${v.phone}`}>{v.phone}</a> · <a href={`https://wa.me/91${digits(v.phone)}`} target="_blank" rel="noreferrer">WhatsApp</a></>}
         {v.email && <> · {v.email}</>}
       </p>
+      {v.decided_by && (
+        <p className={`notice ${v.stage === 'approved' ? 'ok' : 'bad'}`}>
+          <b>{STAGES[v.stage as Stage]} by {v.decided_by}</b> on {formatDate(v.decided_on)}{v.decision_note && `. ${v.decision_note}`}
+        </p>
+      )}
+      {v.reviewed_by && <p className="muted">Approved for OV by {v.reviewed_by}</p>}
       {samePhone.length > 0 && <p className="notice warn">Same contact number as {samePhone.map((o) => `${o.name} (${ticketCode(o.id)})`).join(', ')}.</p>}
       {sameCategory.length > 0 && <p className="notice warn">Check for a category clash: {sameCategory.map((o) => `${o.name} (${STAGES[o.stage as Stage]})`).join(', ')} also applied under “{v.category}”.</p>}
 
@@ -77,6 +83,7 @@ export default async function Page({ params, searchParams }: {
           <h2>Management review</h2>
           <form action={reviewVisitor}>
             {id}
+            <MemberSelect members={members} />
             <Submit name="decision" value="approve">Approve for OV</Submit>
             <Submit className="btn secondary" name="decision" value="drop">Not proceeding</Submit>
           </form>
@@ -150,7 +157,7 @@ export default async function Page({ params, searchParams }: {
             <div className="scroll"><table><tbody>
               {votes.map((x) => (
                 <tr key={x.member_id}>
-                  <td>{x.name}{x.recorder !== x.name && <div className="muted">recorded by {x.recorder}</div>}</td>
+                  <td>{x.name}</td>
                   <td><b>{x.vote}</b></td><td className="pre">{x.comment}</td>
                 </tr>
               ))}
@@ -160,14 +167,8 @@ export default async function Page({ params, searchParams }: {
             <>
               <form action={castVote} key={String(v.updated_at)}>
                 {id}
-                {me.role === 'admin' && (
-                  <label>Vote of
-                    <select name="member_id" defaultValue={me.id}>
-                      {members.map((m) => <option key={m.id} value={m.id}>{m.id === me.id ? `${m.name} (me)` : `${m.name} (given on WhatsApp)`}</option>)}
-                    </select>
-                  </label>
-                )}
-                <label>Input or comment<textarea name="comment" defaultValue={mine?.comment} /></label>
+                <MemberSelect members={members} />
+                <label>Input or comment<textarea name="comment" /></label>
                 <Submit name="vote" value="yes">Vote yes</Submit>
                 <Submit className="btn secondary" name="vote" value="no">Vote no</Submit>
                 <Submit className="btn secondary" name="vote" value="abstain">Abstain</Submit>
@@ -176,6 +177,7 @@ export default async function Page({ params, searchParams }: {
               <h2>Final decision</h2>
               <form action={decide}>
                 {id}
+                <MemberSelect members={members} />
                 <label>Note<input name="decision_note" maxLength={1000} /></label>
                 <Submit name="decision" value="approved">Approve</Submit>
                 <Submit className="btn secondary" name="decision" value="rejected">Reject</Submit>
@@ -192,7 +194,6 @@ export default async function Page({ params, searchParams }: {
       {v.stage === 'approved' && (
         <section className="card">
           <h2>Induction</h2>
-          {v.decision_note && <p className="pre">{v.decision_note}</p>}
           <form action={saveInduction} key={String(v.updated_at)}>
             {id}
             <label>Induction date<input type="date" name="induction_date" defaultValue={v.induction_date ?? ''} /></label>
@@ -212,7 +213,7 @@ export default async function Page({ params, searchParams }: {
               {docs.filter((d) => d.kind === kind).map((d) => (
                 <li key={d.id}>
                   <a href={`/api/documents/${d.id}`} target="_blank">{d.filename}</a>{' '}
-                  <span className="muted">({Math.ceil(d.size / 1024)} KB, {d.name}, {d.drive_url ? 'in Drive' : 'waiting to reach Drive'})</span>
+                  <span className="muted">({Math.ceil(d.size / 1024)} KB, {d.drive_url ? 'in Drive' : 'waiting to reach Drive'})</span>
                 </li>
               ))}
             </ul>
@@ -229,18 +230,16 @@ export default async function Page({ params, searchParams }: {
         {!OPEN_STAGES.includes(v.stage as Stage) && (
           <form action={reopen}>{id}<Submit className="btn secondary">Reopen ticket</Submit></form>
         )}
-        {me.role === 'admin' && (
           <details>
             <summary>Delete this ticket</summary>
-            <form action={deleteVisitor}>{id}<label>Type DELETE to confirm<input name="confirm" /></label><Submit>Delete</Submit></form>
+            <form action={deleteVisitor}>{id}<MemberSelect members={members} /><label>Type DELETE to confirm<input name="confirm" /></label><Submit>Delete</Submit></form>
           </details>
-        )}
       </section>
 
       <section className="card">
         <details>
           <summary>History ({history.length})</summary>
-          <ul>{history.map((h, i) => <li key={i}><span className="muted">{stamp(h.created_at)}</span> {h.name}: {h.action}</li>)}</ul>
+          <ul>{history.map((h, i) => <li key={i}><span className="muted">{stamp(h.created_at)}</span> {h.name && `${h.name}: `}{h.action}</li>)}</ul>
         </details>
       </section>
     </>

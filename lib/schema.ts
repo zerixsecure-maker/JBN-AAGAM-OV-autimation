@@ -2,13 +2,7 @@ export const SCHEMA = `
 CREATE TABLE IF NOT EXISTS members (
   id SERIAL PRIMARY KEY,
   name TEXT NOT NULL,
-  role TEXT NOT NULL DEFAULT 'member' CHECK (role IN ('admin','member')),
-  password_hash TEXT,
-  must_change BOOLEAN NOT NULL DEFAULT false,
-  active BOOLEAN NOT NULL DEFAULT true,
-  session_version INT NOT NULL DEFAULT 1,
-  failed_logins INT NOT NULL DEFAULT 0,
-  locked_until TIMESTAMPTZ
+  active BOOLEAN NOT NULL DEFAULT true
 );
 CREATE UNIQUE INDEX IF NOT EXISTS members_name_key ON members (lower(name));
 
@@ -34,6 +28,8 @@ CREATE TABLE IF NOT EXISTS visitors (
   negatives TEXT NOT NULL DEFAULT '',
   recommendation TEXT NOT NULL DEFAULT '' CHECK (recommendation IN ('','yes','no')),
   conclusion TEXT NOT NULL DEFAULT '',
+  reviewed_by TEXT NOT NULL DEFAULT '',
+  decided_by TEXT NOT NULL DEFAULT '',
   decision_note TEXT NOT NULL DEFAULT '',
   decided_on DATE,
   induction_date DATE,
@@ -54,7 +50,6 @@ CREATE TABLE IF NOT EXISTS votes (
   member_id INT NOT NULL REFERENCES members(id),
   vote TEXT NOT NULL CHECK (vote IN ('yes','no','abstain')),
   comment TEXT NOT NULL DEFAULT '',
-  recorded_by INT NOT NULL REFERENCES members(id),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (visitor_id, member_id)
 );
@@ -68,7 +63,6 @@ CREATE TABLE IF NOT EXISTS documents (
   size INT NOT NULL,
   drive_file_id TEXT,
   drive_url TEXT NOT NULL DEFAULT '',
-  uploaded_by INT NOT NULL REFERENCES members(id),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
@@ -81,4 +75,10 @@ CREATE TABLE IF NOT EXISTS activity (
 );
 
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+
+-- Upgrades a database created by the earlier version, which had logins.
+ALTER TABLE visitors ADD COLUMN IF NOT EXISTS reviewed_by TEXT NOT NULL DEFAULT '';
+ALTER TABLE visitors ADD COLUMN IF NOT EXISTS decided_by TEXT NOT NULL DEFAULT '';
+ALTER TABLE votes DROP COLUMN IF EXISTS recorded_by;
+ALTER TABLE documents DROP COLUMN IF EXISTS uploaded_by;
 `;

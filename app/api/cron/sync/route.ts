@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { safeEqual } from '@/lib/password';
+import { safeEqual } from '@/lib/secrets';
 import { syncDrive } from '@/lib/sync';
 
 export const maxDuration = 60;

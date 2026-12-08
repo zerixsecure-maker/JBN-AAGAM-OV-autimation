@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { requireMember } from '@/lib/auth';
+import { requireAccess } from '@/lib/access';
 import { activeMembers, getSettings, listVisitors, type Visitor } from '@/lib/data';
 import { q } from '@/lib/db';
 import { daysBetween, formatDate, addDays } from '@/lib/dates';
@@ -13,7 +13,7 @@ import Copy from '@/components/Copy';
 const byDeadline = (a: Visitor, b: Visitor) => (deadlineOf(a) ?? '9999').localeCompare(deadlineOf(b) ?? '9999');
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ msg?: string; err?: string }> }) {
-  const me = await requireMember();
+  await requireAccess();
   const [visitors, members, s, votes] = await Promise.all([
     listVisitors(), activeMembers(), getSettings(),
     q<{ visitor_id: number; member_id: number }>('SELECT visitor_id, member_id FROM votes'),
@@ -23,8 +23,6 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ m
   const overdue = open.filter((v) => isOverdue(v, s.today));
   const voting = open.filter((v) => v.stage === 'voting');
   const hasVoted = (v: number, m: number) => votes.some((x) => x.visitor_id === v && x.member_id === m);
-  const mine = open.filter((v) =>
-    (v.stage === 'ov_pending' && v.assignee_ids.includes(me.id)) || (v.stage === 'voting' && !hasVoted(v.id, me.id)));
   const cycleStart = addDays(s.meeting, -s.interval);
   const decided = visitors.filter((v) => v.decided_on && v.decided_on > cycleStart);
   const daysLeft = daysBetween(s.today, s.meeting);
@@ -61,10 +59,6 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ m
         <Link className="stat" href="/visitors?show=approved"><b>{count('approved')}</b>Approved</Link>
       </div>
 
-      <h2>Your actions</h2>
-      {mine.length ? <div className="grid">{mine.map((v) => <Ticket key={v.id} v={v} today={s.today} />)}</div>
-        : <p className="muted">Nothing is waiting on you.</p>}
-
       <h2>All open visitors, most urgent first</h2>
       {open.length ? <div className="grid">{open.map((v) => <Ticket key={v.id} v={v} today={s.today} />)}</div>
         : <p className="muted">No open visitors.</p>}
@@ -72,13 +66,14 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ m
 
       <div className="card">
         <h2>M-Com workload</h2>
+        <p className="muted">Tap a name to see that member’s visitors.</p>
         <div className="scroll">
           <table>
             <thead><tr><th>Member</th><th>OV pending</th><th>Overdue</th><th>Votes to give</th><th>OVs done</th><th>Pending for</th></tr></thead>
             <tbody>
               {workload.map((m) => (
                 <tr key={m.id}>
-                  <td>{m.name}</td><td>{m.pending}</td>
+                  <td><Link href={`/visitors?member=${m.id}`}>{m.name}</Link></td><td>{m.pending}</td>
                   <td>{m.late ? <span className="badge bad">{m.late}</span> : 0}</td>
                   <td>{m.toVote}</td><td>{m.done}</td><td className="muted">{m.names || '—'}</td>
                 </tr>

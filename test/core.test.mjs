@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { addDays, nextMeeting, defaultOvDue, isDate, todayIST } from '../lib/dates.ts';
-import { hashPassword, verifyPassword, signSession, readSession } from '../lib/password.ts';
+import { accessToken, safeEqual } from '../lib/secrets.ts';
 import { loadBridge } from './fake-google.mjs';
 
 test('meeting cycle and deadlines', () => {
@@ -16,15 +16,9 @@ test('meeting cycle and deadlines', () => {
   assert.equal(todayIST(new Date('2026-12-07T20:00:00Z')), '2026-12-08');
 });
 
-test('passwords and sessions', () => {
-  const h = hashPassword('correct horse');
-  assert.ok(verifyPassword('correct horse', h));
-  assert.ok(!verifyPassword('wrong', h));
-  const s = 'x'.repeat(40);
-  const token = signSession(3, 1, Date.now() + 1000, s);
-  assert.deepEqual(readSession(token, s), { id: 3, version: 1 });
-  assert.equal(readSession(token.replace(/^3/, '4'), s), null);
-  assert.equal(readSession(token, s, Date.now() + 5000), null);
+test('team link token', () => {
+  assert.ok(safeEqual(accessToken('k'.repeat(24)), accessToken('k'.repeat(24))));
+  assert.ok(!safeEqual(accessToken('k'.repeat(24)), accessToken('j'.repeat(24))));
 });
 
 test('Drive bridge: secret, folders, uploads, containment, formula escaping', () => {

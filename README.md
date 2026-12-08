@@ -32,10 +32,9 @@ After editing the script later, use **Manage deployments → Edit → New versio
    generate the long random values.
 4. **Redeploy**. Tables are created on first use.
 
-### 3. First sign-in
-1. Open the site → **First-time setup** → enter `SETUP_CODE`, your name and a password.
-2. **Team** → *Create password* for each member and send it to them privately. They must change it
-   on first sign-in.
+### 3. Open it
+1. The team link is `https://<your-site>/k/<ACCESS_KEY>`. Share it only with the M-Com.
+2. Each member opens it once per browser. There are no usernames or passwords.
 3. **Settings** → check the meeting date, then **Sync now**.
 
 ## Everyday rules
@@ -45,10 +44,11 @@ After editing the script later, use **Manage deployments → Edit → New versio
 - Photos are converted to PDF in the browser. Each upload is limited to 4 MB.
 - A file stays in the database until Drive confirms it. Failed backups retry on the next change and once daily.
 
-## Security
-- Individual accounts, scrypt password hashes, lockout after 5 failed attempts, signed HTTP-only cookies.
-- Removing a member's access ends their session at once.
-- Only admins can manage members and settings, delete tickets, or record a vote for someone else.
+## Access and security
+- **No logins.** Anyone holding the team link can view, change and delete everything. Do not forward it.
+- If it leaks, or someone leaves the committee, change `ACCESS_KEY`, redeploy and share the new link.
+- Names on approvals and votes are chosen from a list. They record who acted but do not prove it.
+- The app stays closed if `ACCESS_KEY` is missing or shorter than 20 characters.
 - Documents are served through the app, so the Drive folder does not need to be shared.
 - Never commit `.env` files or visitor documents.
 
