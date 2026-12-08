@@ -1,0 +1,84 @@
+export const SCHEMA = `
+CREATE TABLE IF NOT EXISTS members (
+  id SERIAL PRIMARY KEY,
+  name TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT 'member' CHECK (role IN ('admin','member')),
+  password_hash TEXT,
+  must_change BOOLEAN NOT NULL DEFAULT false,
+  active BOOLEAN NOT NULL DEFAULT true,
+  session_version INT NOT NULL DEFAULT 1,
+  failed_logins INT NOT NULL DEFAULT 0,
+  locked_until TIMESTAMPTZ
+);
+CREATE UNIQUE INDEX IF NOT EXISTS members_name_key ON members (lower(name));
+
+CREATE TABLE IF NOT EXISTS visitors (
+  id SERIAL PRIMARY KEY,
+  name TEXT NOT NULL,
+  company TEXT NOT NULL DEFAULT '',
+  category TEXT NOT NULL DEFAULT '',
+  phone TEXT NOT NULL DEFAULT '',
+  email TEXT NOT NULL DEFAULT '',
+  sponsor TEXT NOT NULL DEFAULT '',
+  visit_date DATE NOT NULL,
+  interested TEXT NOT NULL DEFAULT 'yes' CHECK (interested IN ('yes','maybe','no')),
+  stage TEXT NOT NULL CHECK (stage IN ('review','ov_pending','voting','approved','rejected','dropped')),
+  ov_due DATE,
+  ov_date DATE,
+  ov_time TEXT NOT NULL DEFAULT '',
+  ov_mode TEXT NOT NULL DEFAULT 'physical' CHECK (ov_mode IN ('physical','virtual')),
+  ov_done_on DATE,
+  vote_due DATE,
+  references_note TEXT NOT NULL DEFAULT '',
+  positives TEXT NOT NULL DEFAULT '',
+  negatives TEXT NOT NULL DEFAULT '',
+  recommendation TEXT NOT NULL DEFAULT '' CHECK (recommendation IN ('','yes','no')),
+  conclusion TEXT NOT NULL DEFAULT '',
+  decision_note TEXT NOT NULL DEFAULT '',
+  decided_on DATE,
+  induction_date DATE,
+  inducted BOOLEAN NOT NULL DEFAULT false,
+  drive_folder_url TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS assignments (
+  visitor_id INT NOT NULL REFERENCES visitors(id) ON DELETE CASCADE,
+  member_id INT NOT NULL REFERENCES members(id),
+  PRIMARY KEY (visitor_id, member_id)
+);
+
+CREATE TABLE IF NOT EXISTS votes (
+  visitor_id INT NOT NULL REFERENCES visitors(id) ON DELETE CASCADE,
+  member_id INT NOT NULL REFERENCES members(id),
+  vote TEXT NOT NULL CHECK (vote IN ('yes','no','abstain')),
+  comment TEXT NOT NULL DEFAULT '',
+  recorded_by INT NOT NULL REFERENCES members(id),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (visitor_id, member_id)
+);
+
+CREATE TABLE IF NOT EXISTS documents (
+  id SERIAL PRIMARY KEY,
+  visitor_id INT NOT NULL REFERENCES visitors(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('orientation','ov','photos')),
+  filename TEXT NOT NULL,
+  content BYTEA,
+  size INT NOT NULL,
+  drive_file_id TEXT,
+  drive_url TEXT NOT NULL DEFAULT '',
+  uploaded_by INT NOT NULL REFERENCES members(id),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS activity (
+  id SERIAL PRIMARY KEY,
+  visitor_id INT REFERENCES visitors(id) ON DELETE SET NULL,
+  member_id INT REFERENCES members(id),
+  action TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+`;
