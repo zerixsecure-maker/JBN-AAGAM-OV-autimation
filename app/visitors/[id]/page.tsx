@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 import {
-  castVote, completeOv, decide, editVisitor, extendVoting, markClash, removeTicket, reopen, reviewVisitor, saveCategory,
+  castVote, completeOv, decide, deletePermanently, editVisitor, extendVoting, markClash, removeTicket, reopen, reviewVisitor, saveCategory,
   saveInduction, saveObservation, scheduleOv,
 } from '../../actions';
 import { requireAccess } from '@/lib/access';
@@ -320,6 +320,18 @@ export default async function Page({ params, searchParams }: {
           <details>
             <summary>Reopen this ticket</summary>
             <form action={reopen}>{id}<MemberSelect members={members} /><Submit className="btn secondary">Reopen ticket</Submit></form>
+          </details>
+        )}
+        {v.stage === 'removed' && (
+          <details>
+            <summary>Delete permanently</summary>
+            <p className="notice bad">This erases the ticket, votes and observations from the app and cannot be undone. Nothing is deleted from Google Drive. Delete the “{v.folder_title || 'Not approved'}” folder and the sheet rows by hand if you want them gone too.</p>
+            <form action={deletePermanently}>
+              {id}
+              <MemberSelect members={members} />
+              <label>Type {ticketCode(v.id)} to confirm<input name="confirm" autoComplete="off" /></label>
+              <Submit>Delete permanently</Submit>
+            </form>
           </details>
         )}
         {v.stage !== 'removed' && (

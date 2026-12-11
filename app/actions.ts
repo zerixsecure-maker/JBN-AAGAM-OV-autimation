@@ -8,7 +8,7 @@ import { requireAccess } from '@/lib/access';
 import { getSettings, getVisitor, setSetting } from '@/lib/data';
 import { addDays, defaultOvDue, isDate } from '@/lib/dates';
 import { syncDrive } from '@/lib/sync';
-import { OPEN_STAGES, STAGES } from '@/lib/workflow';
+import { OPEN_STAGES, STAGES, folderName, ticketCode } from '@/lib/workflow';
 
 const text = (f: FormData, key: string, max = 200) => String(f.get(key) ?? '').trim().slice(0, max);
 const date = (f: FormData, key: string) => { const v = text(f, key); return isDate(v) ? v : null; };
@@ -192,6 +192,19 @@ export async function removeTicket(f: FormData) {
   await log(v.id, `removed the ticket (was: ${STAGES[v.stage as keyof typeof STAGES]})${text(f, 'reason') ? '. Reason: ' + text(f, 'reason', 500) : ''}`, by.id);
   await changed();
   go(back(v.id), 'msg', 'Ticket removed. Its files stay in Drive under "Not approved"');
+}
+
+/** The only way to erase a ticket from the app. Removed tickets only, by name, with the ticket code typed. Drive files and sheet history are left for people to delete by hand. */
+export async function deletePermanently(f: FormData) {
+  await requireAccess();
+  const v = await load(f);
+  const by = await who(f, back(v.id));
+  if (v.stage !== 'removed') go(back(v.id), 'err', 'Remove the ticket first. Only removed tickets can be deleted');
+  if (text(f, 'confirm').toUpperCase() !== ticketCode(v.id)) go(back(v.id), 'err', `Type ${ticketCode(v.id)} to confirm`);
+  await log(null, `permanently deleted ${ticketCode(v.id)} ${v.name} (${v.company || 'no company'}) from the app. Drive folder "${folderName(v)}" was left in place`, by.id);
+  await q('DELETE FROM visitors WHERE id = $1 AND stage = $2', [v.id, 'removed']);
+  await changed();
+  go('/visitors', 'msg', `${ticketCode(v.id)} deleted from the app. Its Drive folder and old sheet rows were not touched`);
 }
 
 /** Members, date and deadline can change at any time until the OV is marked done. */

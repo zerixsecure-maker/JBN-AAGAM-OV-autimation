@@ -71,3 +71,4 @@ npm test
 - **Mail drafts** (voting mail to the M-Com, welcome mail to the visitor) open in Gmail or the mail app. Nothing is sent automatically.
 
 - **Onboarding first**: saving a new visitor only records them. At the M-Com sitting, someone picks their name and chooses: proceed to OV, mark a category clash, or not interested / not proceeding.
+- **Delete permanently** appears only on tickets that were removed first. It needs a name and the ticket code typed, erases the ticket from the app, and leaves the Drive folder and old sheet rows for you to delete by hand.
