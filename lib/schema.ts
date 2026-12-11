@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS visitors (
   sponsor TEXT NOT NULL DEFAULT '',
   visit_date DATE NOT NULL,
   interested TEXT NOT NULL DEFAULT 'yes' CHECK (interested IN ('yes','maybe','no')),
-  stage TEXT NOT NULL CHECK (stage IN ('review','ov_pending','voting','approved','rejected','dropped')),
+  stage TEXT NOT NULL,
   ov_due DATE,
   ov_date DATE,
   ov_time TEXT NOT NULL DEFAULT '',
@@ -75,6 +75,33 @@ CREATE TABLE IF NOT EXISTS activity (
 );
 
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+
+CREATE TABLE IF NOT EXISTS observations (
+  visitor_id INT NOT NULL REFERENCES visitors(id) ON DELETE CASCADE,
+  member_id INT NOT NULL REFERENCES members(id),
+  references_note TEXT NOT NULL DEFAULT '',
+  positives TEXT NOT NULL DEFAULT '',
+  negatives TEXT NOT NULL DEFAULT '',
+  recommendation TEXT NOT NULL DEFAULT '' CHECK (recommendation IN ('','yes','no')),
+  remarks TEXT NOT NULL DEFAULT '',
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (visitor_id, member_id)
+);
+
+ALTER TABLE members ADD COLUMN IF NOT EXISTS email TEXT NOT NULL DEFAULT '';
+ALTER TABLE visitors ADD COLUMN IF NOT EXISTS inclusions TEXT NOT NULL DEFAULT '';
+ALTER TABLE visitors ADD COLUMN IF NOT EXISTS exclusions TEXT NOT NULL DEFAULT '';
+ALTER TABLE visitors ADD COLUMN IF NOT EXISTS clash_with TEXT NOT NULL DEFAULT '';
+ALTER TABLE visitors ADD COLUMN IF NOT EXISTS clash_note TEXT NOT NULL DEFAULT '';
+ALTER TABLE visitors ADD COLUMN IF NOT EXISTS clash_by TEXT NOT NULL DEFAULT '';
+ALTER TABLE visitors ADD COLUMN IF NOT EXISTS clash_on DATE;
+ALTER TABLE visitors ADD COLUMN IF NOT EXISTS removed_by TEXT NOT NULL DEFAULT '';
+ALTER TABLE visitors ADD COLUMN IF NOT EXISTS removed_on DATE;
+ALTER TABLE visitors ADD COLUMN IF NOT EXISTS removed_reason TEXT NOT NULL DEFAULT '';
+ALTER TABLE visitors ADD COLUMN IF NOT EXISTS folder_title TEXT NOT NULL DEFAULT '';
+ALTER TABLE visitors DROP CONSTRAINT IF EXISTS visitors_stage_check;
+ALTER TABLE visitors ADD CONSTRAINT visitors_stage_check CHECK (stage IN
+  ('review','ov_pending','discussion','voting','approved','rejected','dropped','clash','removed'));
 
 -- Upgrades a database created by the earlier version, which had logins.
 ALTER TABLE visitors ADD COLUMN IF NOT EXISTS reviewed_by TEXT NOT NULL DEFAULT '';

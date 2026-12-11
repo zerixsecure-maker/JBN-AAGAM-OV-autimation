@@ -32,6 +32,11 @@ async function init(): Promise<void> {
         await c.query('INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT DO NOTHING', [k, v]);
       }
     }
+    // Optional one-off fill of member emails: MEMBER_EMAILS="Name:email,Name:email". Never overwrites.
+    for (const pair of (process.env.MEMBER_EMAILS ?? '').split(',')) {
+      const [name, email] = pair.split(':').map((x) => x.trim());
+      if (name && email?.includes('@')) await c.query("UPDATE members SET email = $2 WHERE lower(name) = lower($1) AND email = ''", [name, email]);
+    }
     await c.query('COMMIT');
   } catch (e) {
     await c.query('ROLLBACK');

@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from 'next';
 import Link from 'next/link';
+import { after } from 'next/server';
 import { hasAccess } from '@/lib/access';
+import { syncIfBehind } from '@/lib/sync';
 import './globals.css';
 
 export const metadata: Metadata = { title: 'JBN AAGAM · OV Tracker', robots: { index: false, follow: false } };
@@ -10,6 +12,7 @@ export const maxDuration = 60;
 
 export default async function Layout({ children }: { children: React.ReactNode }) {
   const open = await hasAccess();
+  if (open) after(() => syncIfBehind().catch((e) => console.error('Drive catch-up failed', e)));
   return (
     <html lang="en">
       <body>

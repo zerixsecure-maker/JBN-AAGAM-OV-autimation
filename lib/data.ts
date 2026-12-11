@@ -7,6 +7,8 @@ export type Visitor = {
   ov_due: string | null; ov_date: string | null; ov_time: string; ov_mode: 'physical' | 'virtual';
   ov_done_on: string | null; vote_due: string | null;
   references_note: string; positives: string; negatives: string; recommendation: '' | 'yes' | 'no'; conclusion: string;
+  inclusions: string; exclusions: string; clash_with: string; clash_note: string; clash_by: string; clash_on: string | null;
+  removed_by: string; removed_on: string | null; removed_reason: string; folder_title: string;
   reviewed_by: string; decided_by: string; decision_note: string; decided_on: string | null; induction_date: string | null; inducted: boolean;
   drive_folder_url: string; updated_at: Date;
   assignee_ids: number[]; assignees: string[]; yes: number; no: number; abstain: number;
@@ -28,8 +30,16 @@ export async function getVisitor(id: number): Promise<Visitor | null> {
   if (!Number.isInteger(id) || id < 1 || id > 2147483647) return null;
   return (await q<Visitor>(SELECT + ' WHERE v.id = $1', [id]))[0] ?? null;
 }
+export type Observation = {
+  visitor_id: number; member_id: number; name: string; references_note: string; positives: string; negatives: string;
+  recommendation: '' | 'yes' | 'no'; remarks: string; updated_at: Date;
+};
+export async function getObservations(visitorId: number): Promise<Observation[]> {
+  return q<Observation>(
+    'SELECT o.*, m.name FROM observations o JOIN members m ON m.id = o.member_id WHERE o.visitor_id = $1 ORDER BY m.name', [visitorId]);
+}
 export async function activeMembers() {
-  return q<{ id: number; name: string }>('SELECT id, name FROM members WHERE active ORDER BY name');
+  return q<{ id: number; name: string; email: string }>('SELECT id, name, email FROM members WHERE active ORDER BY name');
 }
 export async function getSettings() {
   const rows = await q<{ key: string; value: string }>('SELECT key, value FROM settings');
@@ -43,6 +53,9 @@ export async function getSettings() {
     meeting: nextMeeting(s.meeting_anchor || today, interval, today),
     lastSync: s.last_sync ?? '',
     syncError: s.sync_error ?? '',
+    changedAt: s.changed_at ?? '',
+    syncedFor: s.synced_for ?? '',
+    syncStarted: s.sync_started ?? '',
   };
 }
 export async function setSetting(key: string, value: string) {

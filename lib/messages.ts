@@ -1,7 +1,7 @@
 // Ready-to-paste WhatsApp text. WhatsApp reads *stars* as bold.
 import { formatDate } from './dates.ts';
 import { STAGES, ticketCode, deadlineOf, isOverdue, OPEN_STAGES, type Stage } from './workflow.ts';
-import type { Visitor } from './data.ts';
+import type { Observation, Visitor } from './data.ts';
 
 export function assignmentMessage(v: Visitor): string {
   return [
@@ -16,16 +16,17 @@ export function assignmentMessage(v: Visitor): string {
   ].filter(Boolean).join('\n');
 }
 
-export function observationMessage(v: Visitor): string {
+export function observationMessage(v: Visitor, o: Observation): string {
   return [
     `*OV observations: ${v.name}${v.company ? ' (' + v.company + ')' : ''}*`,
     v.category && `Category: ${v.category}`,
-    `OV by: ${v.assignees.join(', ') || '—'} on ${formatDate(v.ov_done_on)}`,
-    `\n*References:* ${v.references_note || '—'}`,
-    `*Positives:* ${v.positives || '—'}`,
-    `*Negatives:* ${v.negatives || '—'}`,
-    `*Recommendation:* ${v.recommendation ? (v.recommendation === 'yes' ? 'Induct' : 'Do not induct') : '—'}${v.conclusion ? '. ' + v.conclusion : ''}`,
-    `\nPlease share your inputs and vote by *${formatDate(v.vote_due)}*.`,
+    `OV by: ${v.assignees.join(', ') || '—'}${v.ov_done_on ? ' on ' + formatDate(v.ov_done_on) : ''}`,
+    `*Observed by:* ${o.name}`,
+    `\n*References:* ${o.references_note || '—'}`,
+    `*Positives:* ${o.positives || '—'}`,
+    `*Negatives:* ${o.negatives || '—'}`,
+    `*Recommendation:* ${o.recommendation === 'yes' ? 'Induct' : o.recommendation === 'no' ? 'Do not induct' : '—'}`,
+    o.remarks && `*Remarks:* ${o.remarks}`,
   ].filter(Boolean).join('\n');
 }
 

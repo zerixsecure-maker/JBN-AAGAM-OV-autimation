@@ -35,3 +35,7 @@ export function formatDate(date: string | null | undefined): string {
   return new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
     .format(new Date(date + 'T00:00:00Z'));
 }
+/** Monday of the week containing the date. */
+export function weekStart(date: string): string {
+  return addDays(date, -((new Date(date + 'T00:00:00Z').getUTCDay() + 6) % 7));
+}

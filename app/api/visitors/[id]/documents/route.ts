@@ -3,6 +3,7 @@ import { hasAccess } from '@/lib/access';
 import { q } from '@/lib/db';
 import { getVisitor } from '@/lib/data';
 import { syncDrive } from '@/lib/sync';
+import { setSetting } from '@/lib/data';
 import { DOC_KINDS, ticketCode, type DocKind } from '@/lib/workflow';
 import { todayIST } from '@/lib/dates';
 
@@ -37,6 +38,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     [n, v.id, kind, filename, bytes, bytes.length]);
   await q('UPDATE visitors SET updated_at=now() WHERE id=$1', [v.id]);
   await q('INSERT INTO activity (visitor_id, action) VALUES ($1,$2)', [v.id, `uploaded ${DOC_KINDS[kind]}`]);
+  await setSetting('changed_at', new Date().toISOString());
   after(() => syncDrive().catch((e) => console.error('Drive sync failed', e)));
   return NextResponse.json({ ok: true });
 }

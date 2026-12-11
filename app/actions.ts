@@ -8,6 +8,7 @@ import { requireAccess } from '@/lib/access';
 import { getSettings, getVisitor, setSetting } from '@/lib/data';
 import { addDays, defaultOvDue, isDate } from '@/lib/dates';
 import { syncDrive } from '@/lib/sync';
+import { OPEN_STAGES, STAGES } from '@/lib/workflow';
 
 const text = (f: FormData, key: string, max = 200) => String(f.get(key) ?? '').trim().slice(0, max);
 const date = (f: FormData, key: string) => { const v = text(f, key); return isDate(v) ? v : null; };
@@ -18,14 +19,15 @@ const go = (path: string, kind: 'msg' | 'err', message: string): never =>
   redirect(`${path}?${kind}=${encodeURIComponent(message)}`);
 
 /** Call after any data change: refresh pages and back up to Drive without making the user wait. */
-function changed() {
+async function changed() {
   revalidatePath('/', 'layout');
+  await setSetting('changed_at', new Date().toISOString());
   after(() => syncDrive().catch((e) => console.error('Drive sync failed', e)));
 }
 async function log(visitorId: number | null, action: string, memberId: number | null = null) {
   await q('INSERT INTO activity (visitor_id, member_id, action) VALUES ($1, $2, $3)', [visitorId, memberId, action]);
 }
-/** The name picked on the form. Approvals, votes and deletions are refused without one. */
+/** The name picked on the form. Approvals, votes and removals are refused without one. */
 async function who(f: FormData, back: string) {
   const id = Number(f.get('by'));
   const [m] = Number.isInteger(id) && id > 0 && id <= 2147483647
@@ -38,6 +40,7 @@ async function load(f: FormData) {
   if (!v) go('/visitors', 'err', 'That visitor no longer exists');
   return v!;
 }
+const back = (id: number) => `/visitors/${id}`;
 
 // ---------- team and settings ----------
 
@@ -45,10 +48,11 @@ export async function addMember(f: FormData) {
   await requireAccess();
   const name = text(f, 'name', 60);
   if (!name) go('/team', 'err', 'Enter a name');
-  const r = await q('INSERT INTO members (name) VALUES ($1) ON CONFLICT DO NOTHING RETURNING id', [name]);
+  const email = text(f, 'email', 120);
+  const r = await q('INSERT INTO members (name, email) VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING id', [name, email]);
   if (!r.length) go('/team', 'err', 'A member with that name already exists');
   await log(null, `added member ${name}`);
-  changed();
+  await changed();
   go('/team', 'msg', `${name} added`);
 }
 
@@ -57,8 +61,17 @@ export async function updateMember(f: FormData) {
   const active = text(f, 'change') === 'activate';
   const [m] = await q('UPDATE members SET active = $2 WHERE id = $1 RETURNING name', [Number(f.get('id')) || 0, active]);
   if (m) await log(null, `${active ? 'restored' : 'removed'} member ${m.name}`);
-  changed();
+  await changed();
   go('/team', 'msg', 'Updated');
+}
+
+export async function setEmail(f: FormData) {
+  await requireAccess();
+  const email = text(f, 'email', 120);
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) go('/team', 'err', 'That email address looks wrong');
+  const [m] = await q('UPDATE members SET email = $2 WHERE id = $1 RETURNING name', [Number(f.get('id')) || 0, email]);
+  if (m) await log(null, `updated the email of ${m.name}`);
+  go('/team', 'msg', 'Email saved');
 }
 
 export async function saveSettings(f: FormData) {
@@ -67,13 +80,13 @@ export async function saveSettings(f: FormData) {
   const interval = Number(f.get('interval'));
   const voteDays = Number(f.get('vote_days'));
   if (!anchor || !Number.isInteger(interval) || interval < 7 || interval > 60 || !Number.isInteger(voteDays) || voteDays < 1 || voteDays > 14) {
-    go('/settings', 'err', 'Check the date, meeting gap (7-60 days) and voting days (1-14)');
+    go('/settings', 'err', 'Check the date, meeting gap (7-60 days) and decision days (1-14)');
   }
   await setSetting('meeting_anchor', anchor!);
   await setSetting('meeting_interval', String(interval));
   await setSetting('vote_days', String(voteDays));
   await log(null, 'changed meeting settings');
-  changed();
+  await changed();
   go('/settings', 'msg', 'Saved');
 }
 
@@ -99,59 +112,94 @@ export async function createVisitor(f: FormData) {
   const s = await getSettings();
   const d = details(f);
   if (!d[0]) go('/visitors/new', 'err', 'Visitor name is required');
-  const approved = text(f, 'next') !== 'review';
-  const stage = d[6] === 'no' ? 'dropped' : approved ? 'ov_pending' : 'review';
-  const by = stage === 'ov_pending' ? await who(f, '/visitors/new') : null;
+  const next = pick(f, 'next', ['ov', 'review', 'clash'] as const, 'ov');
+  const stage = d[6] === 'no' ? 'dropped' : next === 'clash' ? 'clash' : next === 'review' ? 'review' : 'ov_pending';
+  const by = stage === 'ov_pending' || stage === 'clash' ? await who(f, '/visitors/new') : null;
+  const clashWith = text(f, 'clash_with', 300);
+  if (stage === 'clash' && !clashWith) go('/visitors/new', 'err', 'Say who or what this category clashes with');
   const ovDue = stage === 'ov_pending' ? date(f, 'ov_due') ?? defaultOvDue(s.today, s.meeting, s.voteDays, s.interval) : null;
   const [v] = await q(
     `INSERT INTO visitors (name, company, category, phone, email, sponsor, interested, visit_date, stage, ov_due, reviewed_by)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
-    [...d, date(f, 'visit_date') ?? s.today, stage, ovDue, by?.name ?? '']);
-  await log(v.id, stage === 'ov_pending' ? 'created the ticket (approved for OV)' : 'created the ticket', by?.id ?? null);
-  changed();
-  go(`/visitors/${v.id}`, 'msg', stage === 'ov_pending' ? 'Ticket created. Assign the OV members next' : 'Saved');
+    [...d, date(f, 'visit_date') ?? s.today, stage, ovDue, stage === 'ov_pending' ? by!.name : '']);
+  if (stage === 'clash') {
+    await q('UPDATE visitors SET clash_with=$2, clash_note=$3, clash_by=$4, clash_on=$5 WHERE id=$1',
+      [v.id, clashWith, text(f, 'clash_note', 1000), by!.name, s.today]);
+  }
+  await log(v.id, stage === 'clash' ? `created the ticket and marked a category clash with ${clashWith}`
+    : stage === 'ov_pending' ? 'created the ticket (approved for OV)' : stage === 'dropped' ? 'created the ticket (not interested)' : 'created the ticket', by?.id ?? null);
+  await changed();
+  go(back(v.id), 'msg', stage === 'ov_pending' ? 'Ticket created. Assign the OV members next' : stage === 'clash' ? 'Saved as a category clash' : 'Saved');
 }
 
 export async function editVisitor(f: FormData) {
   await requireAccess();
   const v = await load(f);
   const d = details(f);
-  if (!d[0]) go(`/visitors/${v.id}`, 'err', 'Visitor name is required');
+  if (!d[0]) go(back(v.id), 'err', 'Visitor name is required');
   await q(
     `UPDATE visitors SET name=$2, company=$3, category=$4, phone=$5, email=$6, sponsor=$7, interested=$8,
      visit_date=$9, updated_at=now() WHERE id=$1`, [v.id, ...d, date(f, 'visit_date') ?? v.visit_date]);
   await log(v.id, 'edited visitor details');
-  changed();
-  go(`/visitors/${v.id}`, 'msg', 'Details saved');
+  await changed();
+  go(back(v.id), 'msg', 'Details saved');
 }
 
 export async function reviewVisitor(f: FormData) {
   await requireAccess();
   const v = await load(f);
   const s = await getSettings();
-  const by = await who(f, `/visitors/${v.id}`);
+  const by = await who(f, back(v.id));
   const approve = text(f, 'decision') === 'approve';
   const r = await q(
     `UPDATE visitors SET stage=$2, ov_due=$3, reviewed_by=$4, updated_at=now() WHERE id=$1 AND stage='review' RETURNING id`,
-    [v.id, approve ? 'ov_pending' : 'dropped', approve ? defaultOvDue(s.today, s.meeting, s.voteDays, s.interval) : null,
-      approve ? by.name : '']);
-  if (!r.length) go(`/visitors/${v.id}`, 'err', 'This ticket was already reviewed');
+    [v.id, approve ? 'ov_pending' : 'dropped', approve ? defaultOvDue(s.today, s.meeting, s.voteDays, s.interval) : null, approve ? by.name : '']);
+  if (!r.length) go(back(v.id), 'err', 'This ticket was already reviewed');
   await log(v.id, approve ? 'approved for OV' : 'marked as not proceeding', by.id);
-  changed();
-  go(`/visitors/${v.id}`, 'msg', approve ? 'Approved for OV' : 'Closed');
+  await changed();
+  go(back(v.id), 'msg', approve ? 'Approved for OV' : 'Closed');
+}
+
+export async function markClash(f: FormData) {
+  await requireAccess();
+  const v = await load(f);
+  const by = await who(f, back(v.id));
+  const withWhom = text(f, 'clash_with', 300);
+  if (!OPEN_STAGES.includes(v.stage as never)) go(back(v.id), 'err', 'This ticket is already closed');
+  if (!withWhom) go(back(v.id), 'err', 'Say who or what this category clashes with');
+  const s = await getSettings();
+  await q(`UPDATE visitors SET stage='clash', clash_with=$2, clash_note=$3, clash_by=$4, clash_on=$5, updated_at=now() WHERE id=$1`,
+    [v.id, withWhom, text(f, 'clash_note', 1000), by.name, s.today]);
+  await log(v.id, `marked as a category clash with ${withWhom}`, by.id);
+  await changed();
+  go(back(v.id), 'msg', 'Marked as a category clash and added to the Category clashes sheet');
+}
+
+/** Tickets are never deleted. Removing one closes it as "not approved" and keeps every record and file. */
+export async function removeTicket(f: FormData) {
+  await requireAccess();
+  const v = await load(f);
+  const by = await who(f, back(v.id));
+  if (text(f, 'confirm') !== 'REMOVE') go(back(v.id), 'err', 'Type REMOVE to confirm');
+  if (v.stage === 'removed') go(back(v.id), 'err', 'Already removed');
+  const s = await getSettings();
+  await q(`UPDATE visitors SET stage='removed', removed_by=$2, removed_on=$3, removed_reason=$4, updated_at=now() WHERE id=$1`,
+    [v.id, by.name, s.today, text(f, 'reason', 500)]);
+  await log(v.id, `removed the ticket (was: ${STAGES[v.stage as keyof typeof STAGES]})${text(f, 'reason') ? '. Reason: ' + text(f, 'reason', 500) : ''}`, by.id);
+  await changed();
+  go(back(v.id), 'msg', 'Ticket removed. Its files stay in Drive under "Not approved"');
 }
 
 /** Members, date and deadline can change at any time until the OV is marked done. */
 export async function scheduleOv(f: FormData) {
   await requireAccess();
   const v = await load(f);
-  if (v.stage !== 'ov_pending') go(`/visitors/${v.id}`, 'err', 'The OV is no longer pending');
+  if (v.stage !== 'ov_pending') go(back(v.id), 'err', 'The OV is no longer pending');
   const ids = f.getAll('members').map(Number).filter((n) => Number.isInteger(n) && n > 0);
   const names = await tx(async (c) => {
     await c.query(
       'UPDATE visitors SET ov_date=$2, ov_time=$3, ov_mode=$4, ov_due=$5, updated_at=now() WHERE id=$1',
-      [v.id, date(f, 'ov_date'), text(f, 'ov_time', 30), pick(f, 'ov_mode', ['physical', 'virtual'] as const, 'physical'),
-        date(f, 'ov_due') ?? v.ov_due]);
+      [v.id, date(f, 'ov_date'), text(f, 'ov_time', 30), pick(f, 'ov_mode', ['physical', 'virtual'] as const, 'physical'), date(f, 'ov_due') ?? v.ov_due]);
     await c.query('DELETE FROM assignments WHERE visitor_id=$1', [v.id]);
     const r = await c.query(
       `INSERT INTO assignments (visitor_id, member_id) SELECT $1, id FROM members WHERE id = ANY($2) AND active
@@ -159,59 +207,91 @@ export async function scheduleOv(f: FormData) {
     return r.rows.map((x) => x.name);
   });
   await log(v.id, `OV plan: ${names.join(', ') || 'unassigned'}; date ${date(f, 'ov_date') ?? 'not fixed'}; due ${date(f, 'ov_due') ?? v.ov_due}`);
-  changed();
-  go(`/visitors/${v.id}`, 'msg', 'OV plan saved');
+  await changed();
+  go(back(v.id), 'msg', 'OV plan saved');
 }
 
-export async function saveObservations(f: FormData) {
+/** Each member who went for the OV writes their own observations. */
+export async function saveObservation(f: FormData) {
+  await requireAccess();
+  const v = await load(f);
+  if (!['ov_pending', 'discussion'].includes(v.stage)) go(back(v.id), 'err', 'Observations can no longer be changed');
+  const by = await who(f, back(v.id));
+  if (!v.assignee_ids.includes(by.id)) go(back(v.id), 'err', `${by.name} is not assigned to this OV. Add them in the OV plan first`);
+  await q(
+    `INSERT INTO observations (visitor_id, member_id, references_note, positives, negatives, recommendation, remarks)
+     VALUES ($1,$2,$3,$4,$5,$6,$7)
+     ON CONFLICT (visitor_id, member_id) DO UPDATE SET references_note=$3, positives=$4, negatives=$5, recommendation=$6, remarks=$7, updated_at=now()`,
+    [v.id, by.id, text(f, 'references_note', 3000), text(f, 'positives', 3000), text(f, 'negatives', 3000),
+      pick(f, 'recommendation', ['', 'yes', 'no'] as const, ''), text(f, 'remarks', 3000)]);
+  await q('UPDATE visitors SET updated_at=now() WHERE id=$1', [v.id]);
+  await log(v.id, 'saved OV observations', by.id);
+  await changed();
+  go(back(v.id), 'msg', `Observations saved for ${by.name}. Use Share on WhatsApp below`);
+}
+
+export async function completeOv(f: FormData) {
   await requireAccess();
   const v = await load(f);
   const s = await getSettings();
-  const complete = text(f, 'intent') === 'complete';
-  if (complete && v.stage !== 'ov_pending') go(`/visitors/${v.id}`, 'err', 'The OV is already marked done');
-  const doneOn = date(f, 'ov_done_on') ?? v.ov_done_on ?? s.today;
-  if (complete) {
-    if (!v.assignees.length) go(`/visitors/${v.id}`, 'err', 'Assign the OV members before marking the OV done');
-    if (doneOn > s.today) go(`/visitors/${v.id}`, 'err', 'The OV date cannot be in the future');
+  if (v.stage !== 'ov_pending') go(back(v.id), 'err', 'The OV is already marked done');
+  const by = await who(f, back(v.id));
+  const doneOn = date(f, 'ov_done_on') ?? s.today;
+  if (doneOn > s.today) go(back(v.id), 'err', 'The OV date cannot be in the future');
+  if (!v.assignees.length) go(back(v.id), 'err', 'Assign the OV members first');
+  const [{ n }] = await q<{ n: number }>('SELECT count(*)::int AS n FROM observations WHERE visitor_id = $1', [v.id]);
+  if (!n) go(back(v.id), 'err', 'Add at least one member’s observations first');
+  await q(`UPDATE visitors SET stage='discussion', ov_done_on=$2, vote_due=$3, updated_at=now() WHERE id=$1 AND stage='ov_pending'`,
+    [v.id, doneOn, addDays(doneOn, s.voteDays)]);
+  await log(v.id, 'marked the OV done; discussion open', by.id);
+  await changed();
+  go(back(v.id), 'msg', 'OV done. After the discussion, set the category, inclusions and exclusions to start voting');
+}
+
+/** Saves the category, inclusions and exclusions. With intent=start it also opens voting. */
+export async function saveCategory(f: FormData) {
+  await requireAccess();
+  const v = await load(f);
+  if (!['discussion', 'voting', 'approved'].includes(v.stage)) go(back(v.id), 'err', 'Not available at this stage');
+  const by = await who(f, back(v.id));
+  const category = text(f, 'category', 120), inclusions = text(f, 'inclusions', 2000), exclusions = text(f, 'exclusions', 2000);
+  const start = text(f, 'intent') === 'start';
+  if (start && (v.stage !== 'discussion' || !category || !inclusions || !exclusions)) {
+    go(back(v.id), 'err', 'Fill in the category, inclusions and exclusions to start voting');
   }
-  await q(
-    `UPDATE visitors SET references_note=$2, positives=$3, negatives=$4, recommendation=$5, conclusion=$6, updated_at=now() WHERE id=$1`,
-    [v.id, text(f, 'references_note', 3000), text(f, 'positives', 3000), text(f, 'negatives', 3000),
-      pick(f, 'recommendation', ['', 'yes', 'no'] as const, ''), text(f, 'conclusion', 3000)]);
-  if (complete) {
-    await q(`UPDATE visitors SET stage='voting', ov_done_on=$2, vote_due=$3 WHERE id=$1 AND stage='ov_pending'`,
-      [v.id, doneOn, addDays(doneOn, s.voteDays)]);
-  }
-  await log(v.id, complete ? 'marked the OV done; voting opened' : 'updated observations');
-  changed();
-  go(`/visitors/${v.id}`, 'msg', complete ? 'OV done. Voting is open' : 'Observations saved');
+  await q(`UPDATE visitors SET category=$2, inclusions=$3, exclusions=$4, stage=CASE WHEN $5 THEN 'voting' ELSE stage END, updated_at=now() WHERE id=$1`,
+    [v.id, category, inclusions, exclusions, start]);
+  await log(v.id, start ? 'defined the category, inclusions and exclusions; voting started' : 'updated the category, inclusions and exclusions', by.id);
+  await changed();
+  go(back(v.id), 'msg', start ? 'Voting started. Send the voting mail to the M-Com below' : 'Saved');
 }
 
 export async function castVote(f: FormData) {
   await requireAccess();
   const v = await load(f);
-  if (v.stage !== 'voting') go(`/visitors/${v.id}`, 'err', 'Voting is not open');
-  const by = await who(f, `/visitors/${v.id}`);
+  if (v.stage !== 'voting') go(back(v.id), 'err', 'Voting is not open');
+  const by = await who(f, back(v.id));
   const vote = text(f, 'vote') as 'yes' | 'no' | 'abstain';
-  if (!['yes', 'no', 'abstain'].includes(vote)) go(`/visitors/${v.id}`, 'err', 'Choose a vote');
+  if (!['yes', 'no', 'abstain'].includes(vote)) go(back(v.id), 'err', 'Choose a vote');
   await q(
     `INSERT INTO votes (visitor_id, member_id, vote, comment) VALUES ($1, $2, $3, $4)
      ON CONFLICT (visitor_id, member_id) DO UPDATE SET vote=$3, comment=$4, updated_at=now()`,
     [v.id, by.id, vote, text(f, 'comment', 1000)]);
-  await log(v.id, 'voted', by.id);
-  changed();
-  go(`/visitors/${v.id}`, 'msg', `Vote saved for ${by.name}`);
+  await q('UPDATE visitors SET updated_at=now() WHERE id=$1', [v.id]);
+  await log(v.id, `voted ${vote}`, by.id);
+  await changed();
+  go(back(v.id), 'msg', `Vote saved for ${by.name}`);
 }
 
 export async function extendVoting(f: FormData) {
   await requireAccess();
   const v = await load(f);
   const due = date(f, 'vote_due');
-  if (v.stage !== 'voting' || !due) go(`/visitors/${v.id}`, 'err', 'Pick a new date');
+  if (!['discussion', 'voting'].includes(v.stage) || !due) go(back(v.id), 'err', 'Pick a new date');
   await q('UPDATE visitors SET vote_due=$2, updated_at=now() WHERE id=$1', [v.id, due]);
-  await log(v.id, `moved the voting deadline to ${due}`);
-  changed();
-  go(`/visitors/${v.id}`, 'msg', 'Voting deadline changed');
+  await log(v.id, `moved the decision deadline to ${due}`);
+  await changed();
+  go(back(v.id), 'msg', 'Deadline changed');
 }
 
 export async function decide(f: FormData) {
@@ -219,51 +299,41 @@ export async function decide(f: FormData) {
   const v = await load(f);
   const s = await getSettings();
   const decision = text(f, 'decision');
-  if (!['approved', 'rejected'].includes(decision)) go(`/visitors/${v.id}`, 'err', 'Choose approve or reject');
-  const by = await who(f, `/visitors/${v.id}`);
+  if (!['approved', 'rejected'].includes(decision)) go(back(v.id), 'err', 'Choose approve or reject');
+  const by = await who(f, back(v.id));
   const r = await q(
     `UPDATE visitors SET stage=$2, decision_note=$3, decided_on=$4, decided_by=$5, updated_at=now() WHERE id=$1 AND stage='voting' RETURNING id`,
     [v.id, decision, text(f, 'decision_note', 1000), s.today, by.name]);
-  if (!r.length) go(`/visitors/${v.id}`, 'err', 'Voting is not open');
+  if (!r.length) go(back(v.id), 'err', 'Voting is not open');
   await log(v.id, `${decision} (votes ${v.yes} yes, ${v.no} no, ${v.abstain} abstain)`, by.id);
-  changed();
-  go(`/visitors/${v.id}`, 'msg', `Marked ${decision} by ${by.name}`);
+  await changed();
+  go(back(v.id), 'msg', `Marked ${decision} by ${by.name}`);
 }
 
 export async function saveInduction(f: FormData) {
   await requireAccess();
   const v = await load(f);
-  if (v.stage !== 'approved') go(`/visitors/${v.id}`, 'err', 'Only approved visitors can be inducted');
-  await q('UPDATE visitors SET induction_date=$2, inducted=$3, updated_at=now() WHERE id=$1',
-    [v.id, date(f, 'induction_date'), f.get('inducted') === 'on']);
+  if (v.stage !== 'approved') go(back(v.id), 'err', 'Only approved visitors can be inducted');
+  await q('UPDATE visitors SET induction_date=$2, inducted=$3, updated_at=now() WHERE id=$1', [v.id, date(f, 'induction_date'), f.get('inducted') === 'on']);
   await log(v.id, 'updated induction');
-  changed();
-  go(`/visitors/${v.id}`, 'msg', 'Induction saved');
+  await changed();
+  go(back(v.id), 'msg', 'Induction saved');
 }
 
 export async function reopen(f: FormData) {
   await requireAccess();
   const v = await load(f);
   const s = await getSettings();
-  if (!['approved', 'rejected', 'dropped'].includes(v.stage)) go(`/visitors/${v.id}`, 'err', 'This ticket is already open');
-  const stage = v.ov_done_on ? 'voting' : 'ov_pending';
+  if (OPEN_STAGES.includes(v.stage as never)) go(back(v.id), 'err', 'This ticket is already open');
+  const by = await who(f, back(v.id));
+  const stage = v.ov_done_on ? 'discussion' : v.reviewed_by ? 'ov_pending' : 'review';
   await q(
-    `UPDATE visitors SET stage=$2, decided_on=NULL, decided_by='', decision_note='', inducted=false, vote_due=$3, ov_due=$4,
+    `UPDATE visitors SET stage=$2, decided_on=NULL, decided_by='', decision_note='', inducted=false, removed_by='', removed_on=NULL, removed_reason='',
+     vote_due=CASE WHEN $2 = 'discussion' THEN $3::date ELSE vote_due END,
+     ov_due=CASE WHEN $2 = 'ov_pending' THEN $4::date ELSE ov_due END,
      interested=CASE WHEN interested='no' THEN 'maybe' ELSE interested END, updated_at=now() WHERE id=$1`,
-    [v.id, stage, stage === 'voting' ? addDays(s.today, s.voteDays) : v.vote_due,
-      stage === 'ov_pending' ? defaultOvDue(s.today, s.meeting, s.voteDays, s.interval) : v.ov_due]);
-  await log(v.id, 'reopened the ticket');
-  changed();
-  go(`/visitors/${v.id}`, 'msg', 'Reopened');
-}
-
-export async function deleteVisitor(f: FormData) {
-  await requireAccess();
-  const v = await load(f);
-  if (text(f, 'confirm') !== 'DELETE') go(`/visitors/${v.id}`, 'err', 'Type DELETE to confirm');
-  const by = await who(f, `/visitors/${v.id}`);
-  await q('DELETE FROM visitors WHERE id=$1', [v.id]);
-  await log(null, `deleted ticket ${v.id} (${v.name})`, by.id);
-  changed();
-  go('/visitors', 'msg', 'Ticket deleted. Its Drive folder was kept');
+    [v.id, stage, addDays(s.today, s.voteDays), defaultOvDue(s.today, s.meeting, s.voteDays, s.interval)]);
+  await log(v.id, `reopened the ticket (back to ${STAGES[stage]})`, by.id);
+  await changed();
+  go(back(v.id), 'msg', 'Reopened');
 }

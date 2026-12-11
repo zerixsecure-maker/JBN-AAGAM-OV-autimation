@@ -2,13 +2,14 @@ import Link from 'next/link';
 import { requireAccess } from '@/lib/access';
 import { activeMembers, getSettings, listVisitors, type Visitor } from '@/lib/data';
 import { q } from '@/lib/db';
-import { daysBetween, formatDate, addDays } from '@/lib/dates';
+import { daysBetween, formatDate, addDays, weekStart } from '@/lib/dates';
 import { OPEN_STAGES, isOverdue, deadlineOf, type Stage } from '@/lib/workflow';
 import { statusMessage } from '@/lib/messages';
 import { driveConfigured } from '@/lib/drive';
 import Ticket from '@/components/Ticket';
 import Flash from '@/components/Flash';
 import Copy from '@/components/Copy';
+import { Bars, Donut, Ring } from '@/components/Charts';
 
 const byDeadline = (a: Visitor, b: Visitor) => (deadlineOf(a) ?? '9999').localeCompare(deadlineOf(b) ?? '9999');
 
@@ -26,6 +27,26 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ m
   const cycleStart = addDays(s.meeting, -s.interval);
   const decided = visitors.filter((v) => v.decided_on && v.decided_on > cycleStart);
   const daysLeft = daysBetween(s.today, s.meeting);
+  const decidedAll = visitors.filter((v) => v.decided_on && ['approved', 'rejected'].includes(v.stage));
+  const approvedAll = decidedAll.filter((v) => v.stage === 'approved').length;
+  const speeds = decidedAll.map((v) => daysBetween(v.visit_date, v.decided_on!));
+  const avgDays = speeds.length ? Math.round(speeds.reduce((a, b) => a + b, 0) / speeds.length) : null;
+  const pipeline = [
+    { label: 'Awaiting review', value: count('review'), color: '#8a8f98' },
+    { label: 'OV pending', value: count('ov_pending'), color: '#3b6ea5' },
+    { label: 'Discussion', value: count('discussion'), color: '#d9822b' },
+    { label: 'Voting', value: count('voting'), color: '#7d5ba6' },
+    { label: 'Approved', value: count('approved'), color: '#2f7d57' },
+    { label: 'Not approved', value: count('rejected') + count('dropped') + count('removed'), color: '#8a1c2b' },
+    { label: 'Category clash', value: count('clash'), color: '#c2b13a' },
+  ];
+  const thisWeek = weekStart(s.today);
+  const weeks = Array.from({ length: 8 }, (_, i) => addDays(thisWeek, -7 * (7 - i)));
+  const perWeek = weeks.map((w) => ({
+    label: new Date(w + 'T00:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' }),
+    value: visitors.filter((v) => weekStart(v.visit_date) === w).length,
+  }));
+  const cycleTotal = open.length + decided.length;
   const workload = members.map((m) => {
     const pending = open.filter((v) => v.stage === 'ov_pending' && v.assignee_ids.includes(m.id));
     return {
@@ -54,9 +75,22 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ m
       <div className="stats">
         <Link className="stat" href="/visitors?show=review"><b>{count('review')}</b>Awaiting review</Link>
         <Link className="stat" href="/visitors?show=ov_pending"><b>{count('ov_pending')}</b>OV pending</Link>
+        <Link className="stat" href="/visitors?show=discussion"><b>{count('discussion')}</b>In discussion</Link>
         <Link className="stat" href="/visitors?show=voting"><b>{voting.length}</b>In voting</Link>
         <Link className={`stat ${overdue.length ? 'bad' : ''}`} href="/visitors?show=overdue"><b>{overdue.length}</b>Overdue</Link>
         <Link className="stat" href="/visitors?show=approved"><b>{count('approved')}</b>Approved</Link>
+      </div>
+
+      <div className="charts">
+        <div className="card"><h2>Where visitors are now</h2><Donut data={pipeline} sub="visitors" /></div>
+        <div className="card"><h2>This meeting cycle</h2><Ring value={decided.length} total={cycleTotal} label="visitors decided out of those open or decided since the last meeting" /></div>
+        <div className="card"><h2>New visitors per week</h2><Bars data={perWeek} /></div>
+        <div className="card"><h2>OVs pending per member</h2><Bars horizontal data={workload.filter((m) => m.pending || m.toVote).map((m) => ({ label: m.name, value: m.pending }))} color="#3b6ea5" />
+          {!workload.some((m) => m.pending) && <p className="muted">No OVs pending.</p>}</div>
+        <div className="card"><h2>Outcomes so far</h2>
+          <p><b>{decidedAll.length ? Math.round((approvedAll / decidedAll.length) * 100) : 0}%</b> approved ({approvedAll} of {decidedAll.length} decided)</p>
+          <p><b>{avgDays ?? '—'}</b> days on average from visit to decision</p>
+          <p><b>{count('clash')}</b> category clash(es) recorded</p></div>
       </div>
 
       <h2>All open visitors, most urgent first</h2>

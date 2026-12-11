@@ -58,3 +58,14 @@ cp .env.example .env.local   # fill in values
 npm install && npm run dev
 npm test
 ```
+
+
+## Update: clashes, observations, discussion stage, mail drafts
+
+- **Category clash**: mark it when entering a visitor or from any open ticket. It is saved in the "Category clashes" tab.
+- **Nothing is deleted**: "Remove ticket" closes the ticket as not approved. The Drive folder is renamed "Not approved - ..." and the tracker row stays.
+- **Logs**: the "Log" tab records every action with its time; the "Weekly" tab lists the week's visitors with OV dates, deadlines and approval status.
+- **Live sync**: every change is pushed to Drive straight away, and anything that failed is retried on the next page view.
+- **OV observations**: each assigned member writes their own, then shares them with the OV form and photos on WhatsApp.
+- **Stages**: OV, then Discussion (offline), then category, inclusions and exclusions, then Voting, then Decision.
+- **Mail drafts** (voting mail to the M-Com, welcome mail to the visitor) open in Gmail or the mail app. Nothing is sent automatically.

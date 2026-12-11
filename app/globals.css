@@ -57,3 +57,15 @@ code { font-size: 1.1rem; user-select: all; }
 details summary { cursor: pointer; font-weight: 600; margin-bottom: 8px; }
 .pre { white-space: pre-wrap; word-break: break-word; }
 [hidden] { display: none !important; }
+.s-clash, .s-removed, .s-dropped { background: var(--badbg); color: var(--bad); border-color: transparent; }
+.s-discussion { background: var(--warnbg); color: var(--warn); border-color: transparent; }
+.charts { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); margin-bottom: 14px; }
+.charts .card { margin: 0; }
+.chart-row { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+.legend { list-style: none; margin: 0; padding: 0; }
+.legend li { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
+.legend i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+.hbar { display: grid; grid-template-columns: 90px 1fr 28px; gap: 8px; align-items: center; padding: 3px 0; }
+.hbar .track { background: var(--line); border-radius: 6px; height: 12px; overflow: hidden; display: block; }
+.hbar .track span { display: block; height: 100%; border-radius: 6px; }
+.obs { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 10px; }

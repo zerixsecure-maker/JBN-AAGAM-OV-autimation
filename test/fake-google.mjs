@@ -9,6 +9,7 @@ export function loadBridge() {
   function node(id, name, parent, bytes) {
     const n = {
       id, name, parent, bytes,
+      setName: (x) => { n.name = x; return n; },
       getId: () => id, getName: () => n.name, getUrl: () => `https://drive.example/${id}`,
       getFolders: () => iter([...nodes.values()].filter((c) => c.parent === n && !c.bytes)),
       getFilesByName: (x) => iter([...nodes.values()].filter((c) => c.parent === n && c.bytes && c.name === x)),

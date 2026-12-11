@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import MemberSelect from './MemberSelect';
 
-/** Asks for the approver's name only when the ticket is being created as already approved. */
+/** Asks for the approver's name when the ticket starts approved, and for clash details when it starts as a clash. */
 export default function NewReview({ members }: { members: { id: number; name: string }[] }) {
   const [next, setNext] = useState('ov');
   const [declined, setDeclined] = useState(false);
@@ -25,9 +25,16 @@ export default function NewReview({ members }: { members: { id: number; name: st
             <select name="next" value={next} onChange={(e) => setNext(e.target.value)}>
               <option value="ov">Approved: start the OV</option>
               <option value="review">Not reviewed yet: keep for review</option>
+              <option value="clash">Category clash: close and record it</option>
             </select>
           </label>
-          {next === 'ov' && <MemberSelect members={members} label="Approved by" />}
+          {next === 'clash' && (
+            <>
+              <label>Clashes with (member, company or category) *<input name="clash_with" maxLength={300} /></label>
+              <label>Note<input name="clash_note" maxLength={1000} /></label>
+            </>
+          )}
+          {next !== 'review' && <MemberSelect members={members} label={next === 'clash' ? 'Marked by' : 'Approved by'} />}
         </>
       )}
     </div>

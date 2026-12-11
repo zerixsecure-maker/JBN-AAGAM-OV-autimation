@@ -2,13 +2,13 @@
  * JBN AAGAM OV: Google Drive bridge.
  *
  * Runs inside your Google account and lets the web app do only these things:
- * create visitor folders under "Data", save and read PDFs there, and rewrite the
- * "Tracker" and "Votes" tabs of the backup sheet. Setup steps are in README.md.
+ * create, rename and fill visitor folders under "Data" (it never deletes anything), read PDFs
+ * from them, and rewrite the report tabs of the backup sheet. Setup steps are in README.md.
  */
 const DATA_FOLDER_ID = 'PASTE_DATA_FOLDER_ID';
 const SHEET_ID = 'PASTE_TRACKER_SHEET_ID';
 
-const MANAGED_TABS = ['Tracker', 'Votes'];
+const MANAGED_TABS = ['Tracker', 'Weekly', 'Log', 'Observations', 'Votes', 'Category clashes'];
 const OFFLINE_TAB = 'Offline updates';
 const OFFLINE_HEADERS = ['Date', 'Ticket', 'Visitor', 'What changed', 'Updated by', 'Entered back in app?'];
 
@@ -65,13 +65,18 @@ function ping() {
   return { folder: DriveApp.getFolderById(DATA_FOLDER_ID).getName() };
 }
 
+/** Finds a visitor's folder by ticket code, even after it was renamed (for example "Not approved - AAG-004 ..."). */
 function visitorFolder(code, title) {
   if (!/^AAG-\d{3,}$/.test(code)) throw new Error('bad ticket code');
   const data = DriveApp.getFolderById(DATA_FOLDER_ID);
   const folders = data.getFolders();
   while (folders.hasNext()) {
     const f = folders.next();
-    if (f.getName().indexOf(code + ' ') === 0) return f;
+    const name = f.getName();
+    if (name.indexOf(code + ' ') === 0 || name.indexOf(' ' + code + ' ') !== -1) {
+      if (title && name !== String(title)) f.setName(String(title));
+      return f;
+    }
   }
   return data.createFolder(String(title));
 }
