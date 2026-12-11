@@ -69,3 +69,5 @@ npm test
 - **OV observations**: each assigned member writes their own, then shares them with the OV form and photos on WhatsApp.
 - **Stages**: OV, then Discussion (offline), then category, inclusions and exclusions, then Voting, then Decision.
 - **Mail drafts** (voting mail to the M-Com, welcome mail to the visitor) open in Gmail or the mail app. Nothing is sent automatically.
+
+- **Onboarding first**: saving a new visitor only records them. At the M-Com sitting, someone picks their name and chooses: proceed to OV, mark a category clash, or not interested / not proceeding.

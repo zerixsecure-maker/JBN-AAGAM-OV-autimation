@@ -112,24 +112,14 @@ export async function createVisitor(f: FormData) {
   const s = await getSettings();
   const d = details(f);
   if (!d[0]) go('/visitors/new', 'err', 'Visitor name is required');
-  const next = pick(f, 'next', ['ov', 'review', 'clash'] as const, 'ov');
-  const stage = d[6] === 'no' ? 'dropped' : next === 'clash' ? 'clash' : next === 'review' ? 'review' : 'ov_pending';
-  const by = stage === 'ov_pending' || stage === 'clash' ? await who(f, '/visitors/new') : null;
-  const clashWith = text(f, 'clash_with', 300);
-  if (stage === 'clash' && !clashWith) go('/visitors/new', 'err', 'Say who or what this category clashes with');
-  const ovDue = stage === 'ov_pending' ? date(f, 'ov_due') ?? defaultOvDue(s.today, s.meeting, s.voteDays, s.interval) : null;
+  // Onboarding only records the visitor. The M-Com decides what happens next at their sitting.
   const [v] = await q(
-    `INSERT INTO visitors (name, company, category, phone, email, sponsor, interested, visit_date, stage, ov_due, reviewed_by)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
-    [...d, date(f, 'visit_date') ?? s.today, stage, ovDue, stage === 'ov_pending' ? by!.name : '']);
-  if (stage === 'clash') {
-    await q('UPDATE visitors SET clash_with=$2, clash_note=$3, clash_by=$4, clash_on=$5 WHERE id=$1',
-      [v.id, clashWith, text(f, 'clash_note', 1000), by!.name, s.today]);
-  }
-  await log(v.id, stage === 'clash' ? `created the ticket and marked a category clash with ${clashWith}`
-    : stage === 'ov_pending' ? 'created the ticket (approved for OV)' : stage === 'dropped' ? 'created the ticket (not interested)' : 'created the ticket', by?.id ?? null);
+    `INSERT INTO visitors (name, company, category, phone, email, sponsor, interested, visit_date, stage)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'review') RETURNING id`,
+    [...d, date(f, 'visit_date') ?? s.today]);
+  await log(v.id, 'onboarded the visitor; waiting for the M-Com decision');
   await changed();
-  go(back(v.id), 'msg', stage === 'ov_pending' ? 'Ticket created. Assign the OV members next' : stage === 'clash' ? 'Saved as a category clash' : 'Saved');
+  go(back(v.id), 'msg', 'Visitor onboarded. Upload the orientation form, then take the M-Com decision');
 }
 
 export async function editVisitor(f: FormData) {
@@ -145,19 +135,33 @@ export async function editVisitor(f: FormData) {
   go(back(v.id), 'msg', 'Details saved');
 }
 
+/** The M-Com sitting: proceed to OV, mark a category clash, or close it (not interested etc). */
 export async function reviewVisitor(f: FormData) {
   await requireAccess();
   const v = await load(f);
   const s = await getSettings();
   const by = await who(f, back(v.id));
-  const approve = text(f, 'decision') === 'approve';
+  const decision = pick(f, 'decision', ['approve', 'clash', 'drop'] as const, 'drop');
+  const note = text(f, 'note', 1000);
+  if (v.stage !== 'review') go(back(v.id), 'err', 'This ticket was already reviewed');
+  if (decision === 'clash') {
+    const withWhom = text(f, 'clash_with', 300);
+    if (!withWhom) go(back(v.id), 'err', 'Say who or what this category clashes with');
+    await q(`UPDATE visitors SET stage='clash', clash_with=$2, clash_note=$3, clash_by=$4, clash_on=$5, updated_at=now() WHERE id=$1 AND stage='review'`,
+      [v.id, withWhom, note, by.name, s.today]);
+    await log(v.id, `M-Com decision: category clash with ${withWhom}`, by.id);
+    await changed();
+    go(back(v.id), 'msg', 'Marked as a category clash and added to the Category clashes sheet');
+  }
+  const approve = decision === 'approve';
   const r = await q(
-    `UPDATE visitors SET stage=$2, ov_due=$3, reviewed_by=$4, updated_at=now() WHERE id=$1 AND stage='review' RETURNING id`,
-    [v.id, approve ? 'ov_pending' : 'dropped', approve ? defaultOvDue(s.today, s.meeting, s.voteDays, s.interval) : null, approve ? by.name : '']);
+    `UPDATE visitors SET stage=$2, ov_due=$3, reviewed_by=$4, decision_note=$5, decided_by=$6, decided_on=$7, updated_at=now() WHERE id=$1 AND stage='review' RETURNING id`,
+    [v.id, approve ? 'ov_pending' : 'dropped', approve ? defaultOvDue(s.today, s.meeting, s.voteDays, s.interval) : null,
+      approve ? by.name : '', approve ? '' : note, approve ? '' : by.name, approve ? null : s.today]);
   if (!r.length) go(back(v.id), 'err', 'This ticket was already reviewed');
-  await log(v.id, approve ? 'approved for OV' : 'marked as not proceeding', by.id);
+  await log(v.id, approve ? 'M-Com decision: proceed to OV' : `M-Com decision: not proceeding${note ? '. ' + note : ''}`, by.id);
   await changed();
-  go(back(v.id), 'msg', approve ? 'Approved for OV' : 'Closed');
+  go(back(v.id), 'msg', approve ? 'Approved for OV. Assign the OV members next' : 'Closed as not proceeding');
 }
 
 export async function markClash(f: FormData) {

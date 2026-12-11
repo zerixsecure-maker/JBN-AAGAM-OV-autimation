@@ -121,12 +121,19 @@ export default async function Page({ params, searchParams }: {
 
       {v.stage === 'review' && (
         <section className="card">
-          <h2>Management review</h2>
+          <h2>M-Com decision</h2>
+          <p className="muted">Decide at the M-Com sitting. Pick your name, add a note if needed, then choose the outcome.{v.interested === 'no' ? ' The visitor said they are not interested.' : ''}</p>
           <form action={reviewVisitor}>
             {id}
             <MemberSelect members={members} />
-            <Submit name="decision" value="approve">Approve for OV</Submit>
-            <Submit className="btn secondary" name="decision" value="drop">Not proceeding</Submit>
+            <label>Note (reason, remarks)<input name="note" maxLength={1000} /></label>
+            <Submit name="decision" value="approve">Proceed: start the OV</Submit>
+            <Submit className="btn secondary" name="decision" value="drop">Not interested / not proceeding</Submit>
+            <details>
+              <summary>Category clash</summary>
+              <label>Clashes with (member, company or category)<input name="clash_with" maxLength={300} /></label>
+              <Submit className="btn secondary" name="decision" value="clash">Mark as category clash</Submit>
+            </details>
           </form>
         </section>
       )}
