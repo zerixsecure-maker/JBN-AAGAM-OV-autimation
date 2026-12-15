@@ -113,9 +113,19 @@ CREATE TABLE IF NOT EXISTS ov_history (
 ALTER TABLE visitors ADD COLUMN IF NOT EXISTS status_text TEXT NOT NULL DEFAULT '';
 ALTER TABLE visitors ADD COLUMN IF NOT EXISTS status_by TEXT NOT NULL DEFAULT '';
 ALTER TABLE visitors ADD COLUMN IF NOT EXISTS status_at TIMESTAMPTZ;
+ALTER TABLE visitors ADD COLUMN IF NOT EXISTS future_kind TEXT NOT NULL DEFAULT '';
+ALTER TABLE visitors ADD COLUMN IF NOT EXISTS future_note TEXT NOT NULL DEFAULT '';
+ALTER TABLE visitors ADD COLUMN IF NOT EXISTS future_by TEXT NOT NULL DEFAULT '';
+ALTER TABLE visitors ADD COLUMN IF NOT EXISTS future_on DATE;
 ALTER TABLE visitors DROP CONSTRAINT IF EXISTS visitors_stage_check;
 ALTER TABLE visitors ADD CONSTRAINT visitors_stage_check CHECK (stage IN
-  ('review','ov_pending','discussion','voting','approved','rejected','dropped','clash','removed'));
+  ('review','ov_pending','discussion','voting','approved','rejected','dropped','clash','removed','future'));
+-- Tickets whose OV was cancelled before this stage existed: still waiting with no plan, so file them under future reference.
+UPDATE visitors v SET stage = 'future', future_kind = 'ov_cancelled', future_on = CURRENT_DATE,
+  future_note = COALESCE((SELECT h.reason FROM ov_history h WHERE h.visitor_id = v.id AND h.event = 'cancelled' ORDER BY h.id DESC LIMIT 1), ''),
+  future_by = COALESCE((SELECT h.by_name FROM ov_history h WHERE h.visitor_id = v.id AND h.event = 'cancelled' ORDER BY h.id DESC LIMIT 1), '')
+WHERE v.stage = 'ov_pending' AND v.ov_date IS NULL AND NOT EXISTS (SELECT 1 FROM assignments a WHERE a.visitor_id = v.id)
+  AND (SELECT h.event FROM ov_history h WHERE h.visitor_id = v.id ORDER BY h.id DESC LIMIT 1) = 'cancelled';
 
 -- Upgrades a database created by the earlier version, which had logins.
 ALTER TABLE visitors ADD COLUMN IF NOT EXISTS reviewed_by TEXT NOT NULL DEFAULT '';

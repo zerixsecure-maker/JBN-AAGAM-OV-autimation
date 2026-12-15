@@ -6,6 +6,7 @@ export const STAGES = {
   approved: 'Approved',
   rejected: 'Rejected',
   dropped: 'Not proceeding',
+  future: 'Future reference',
   clash: 'Category clash',
   removed: 'Removed (not approved)',
 } as const;

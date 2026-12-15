@@ -69,7 +69,7 @@ export async function buildTabs() {
       headers: ['Ticket', 'Visitor', 'Company', 'Category', 'Contact', 'Email', 'Sponsor', 'Visit date', 'Interested', 'Stage',
         'Approved for OV by', 'OV members', 'OV date', 'OV time', 'OV mode', 'OV due', 'OV done on', 'Decision due', 'Votes yes', 'Votes no',
         'Inclusions', 'Exclusions', 'Decided by', 'Decision note', 'Decided on', 'Induction date', 'Inducted',
-        'Category clash with', 'Removed by', 'Removed on', 'Removed reason', 'Status', 'Status set by', 'Status updated', 'OVs cancelled', 'Last OV cancel reason',
+        'Category clash with', 'Removed by', 'Removed on', 'Removed reason', 'Status', 'Status set by', 'Status updated', 'OVs cancelled', 'Last OV cancel reason', 'Future reference why', 'Future reference note',
         ...Object.values(DOC_KINDS), 'Drive folder', 'Last updated'],
       rows: visitors.map((v) => [ticketCode(v.id), v.name, v.company, v.category, v.phone, v.email, v.sponsor, v.visit_date,
         v.interested, STAGES[v.stage as Stage], v.reviewed_by, v.assignees.join(', '), v.ov_date ?? '', v.ov_time, v.ov_mode, v.ov_due ?? '',
@@ -77,6 +77,7 @@ export async function buildTabs() {
         v.induction_date ?? '', v.inducted ? 'Yes' : '', v.clash_with, v.removed_by, v.removed_on ?? '', v.removed_reason,
         v.status_text, v.status_by, v.status_at ? IST(v.status_at) : '',
         ovCancels.filter((e) => e.visitor_id === v.id).length || '', ovCancels.find((e) => e.visitor_id === v.id)?.reason ?? '',
+        v.future_kind === 'ov_cancelled' ? 'OV cancelled' : v.future_kind === 'not_sure' ? 'Not sure' : '', v.future_note,
         links(v.id, 'orientation'), links(v.id, 'ov'), links(v.id, 'photos'), v.drive_folder_url, IST(v.updated_at)]),
     },
     {

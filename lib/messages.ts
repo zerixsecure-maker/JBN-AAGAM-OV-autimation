@@ -13,6 +13,7 @@ export function assignmentMessage(v: Visitor): string {
     `OV by: ${v.assignees.join(', ') || 'to be assigned'}`,
     `OV date: ${v.ov_date ? formatDate(v.ov_date) + (v.ov_time ? ', ' + v.ov_time : '') + ' (' + v.ov_mode + ')' : 'to be fixed'}`,
     `Complete by: ${formatDate(v.ov_due)}`,
+    v.status_text && `Status: ${v.status_text}`,
   ].filter(Boolean).join('\n');
 }
 
@@ -21,6 +22,7 @@ export function observationMessage(v: Visitor, o: Observation): string {
     `*OV observations: ${v.name}${v.company ? ' (' + v.company + ')' : ''}*`,
     v.category && `Category: ${v.category}`,
     `OV by: ${v.assignees.join(', ') || '—'}${v.ov_done_on ? ' on ' + formatDate(v.ov_done_on) : ''}`,
+    v.status_text && `Status: ${v.status_text}`,
     `*Observed by:* ${o.name}`,
     `\n*References:* ${o.references_note || '—'}`,
     `*Positives:* ${o.positives || '—'}`,
@@ -35,9 +37,12 @@ export function statusMessage(visitors: Visitor[], meeting: string, today: strin
   const lines = open.map((v) => {
     const due = deadlineOf(v);
     return `• ${v.name}: ${STAGES[v.stage as Stage]}${v.assignees.length ? ' [' + v.assignees.join(', ') + ']' : ''}` +
-      (due ? `, due ${formatDate(due)}` : '') + (isOverdue(v, today) ? ' ⚠️ OVERDUE' : '');
+      (due ? `, due ${formatDate(due)}` : '') + (isOverdue(v, today) ? ' ⚠️ OVERDUE' : '') + (v.status_text ? `\n   Status: ${v.status_text}` : '');
   });
-  return [`*OV status. Next meeting ${formatDate(meeting)}*`, lines.length ? lines.join('\n') : 'No open visitors 🎉'].join('\n\n');
+  const future = visitors.filter((v) => v.stage === 'future').map((v) =>
+    `• ${v.name}: ${v.future_kind === 'ov_cancelled' ? 'OV cancelled' : 'not sure'}${v.future_note ? ' (' + v.future_note + ')' : ''}${v.status_text ? ', status: ' + v.status_text : ''}`);
+  return [`*OV status. Next meeting ${formatDate(meeting)}*`, lines.length ? lines.join('\n') : 'No open visitors 🎉',
+    ...(future.length ? ['*Future reference*\n' + future.join('\n')] : [])].join('\n\n');
 }
 
 export function calendarLink(v: Visitor): string {

@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 import {
-  castVote, cancelOv, completeOv, decide, deletePermanently, setStatus, editVisitor, extendVoting, markClash, removeTicket, reopen, reviewVisitor, saveCategory,
+  castVote, cancelOv, resumeFuture, completeOv, decide, deletePermanently, setStatus, editVisitor, extendVoting, markClash, removeTicket, reopen, reviewVisitor, saveCategory,
   saveInduction, saveObservation, scheduleOv,
 } from '../../actions';
 import { requireAccess } from '@/lib/access';
@@ -148,11 +148,29 @@ export default async function Page({ params, searchParams }: {
             <label>Note (reason, remarks)<input name="note" maxLength={1000} /></label>
             <Submit name="decision" value="approve">Proceed: start the OV</Submit>
             <Submit className="btn secondary" name="decision" value="drop">Not interested / not proceeding</Submit>
+            <Submit className="btn secondary" name="decision" value="future">Not sure: keep for future reference</Submit>
             <details>
               <summary>Category clash</summary>
               <label>Clashes with (member, company or category)<input name="clash_with" maxLength={300} /></label>
               <Submit className="btn secondary" name="decision" value="clash">Mark as category clash</Submit>
             </details>
+          </form>
+        </section>
+      )}
+
+      {v.stage === 'future' && (
+        <section className="card">
+          <h2>Future reference</h2>
+          <p className="notice warn">
+            <b>{v.future_kind === 'ov_cancelled' ? 'OV cancelled' : 'Not sure yet'}</b>
+            {v.future_note && <>: {v.future_note}</>} <span className="muted">· {v.future_by}{v.future_on && `, ${formatDate(v.future_on)}`}</span>
+          </p>
+          <p className="muted">Nothing is due while a ticket is here. Take it out when the visitor is ready.</p>
+          <form action={resumeFuture}>
+            {id}
+            <MemberSelect members={members} />
+            <Submit name="to" value="ov">Plan the OV now</Submit>
+            <Submit className="btn secondary" name="to" value="review">Back to M-Com decision</Submit>
           </form>
         </section>
       )}

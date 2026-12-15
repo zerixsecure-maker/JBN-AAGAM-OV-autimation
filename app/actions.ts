@@ -141,7 +141,7 @@ export async function reviewVisitor(f: FormData) {
   const v = await load(f);
   const s = await getSettings();
   const by = await who(f, back(v.id));
-  const decision = pick(f, 'decision', ['approve', 'clash', 'drop'] as const, 'drop');
+  const decision = pick(f, 'decision', ['approve', 'clash', 'drop', 'future'] as const, 'drop');
   const note = text(f, 'note', 1000);
   if (v.stage !== 'review') go(back(v.id), 'err', 'This ticket was already reviewed');
   if (decision === 'clash') {
@@ -152,6 +152,13 @@ export async function reviewVisitor(f: FormData) {
     await log(v.id, `M-Com decision: category clash with ${withWhom}`, by.id);
     await changed();
     go(back(v.id), 'msg', 'Marked as a category clash and added to the Category clashes sheet');
+  }
+  if (decision === 'future') {
+    await q(`UPDATE visitors SET stage='future', future_kind='not_sure', future_note=$2, future_by=$3, future_on=$4, updated_at=now() WHERE id=$1 AND stage='review'`,
+      [v.id, note, by.name, s.today]);
+    await log(v.id, `M-Com decision: not sure, kept for future reference${note ? '. ' + note : ''}`, by.id);
+    await changed();
+    go(back(v.id), 'msg', 'Kept for future reference');
   }
   const approve = decision === 'approve';
   const r = await q(
@@ -176,6 +183,22 @@ export async function setStatus(f: FormData) {
   await log(v.id, status ? `status set to "${status}"` : 'cleared the status', by.id);
   await changed();
   go(back(v.id), 'msg', status ? 'Status updated' : 'Status cleared');
+}
+
+/** Take a ticket out of Future reference: plan its OV now, or send it back for the M-Com to decide. */
+export async function resumeFuture(f: FormData) {
+  await requireAccess();
+  const v = await load(f);
+  if (v.stage !== 'future') go(back(v.id), 'err', 'This ticket is not in future reference');
+  const by = await who(f, back(v.id));
+  const s = await getSettings();
+  const toOv = text(f, 'to') === 'ov';
+  await q(`UPDATE visitors SET stage=$2, ov_due=$3, reviewed_by=CASE WHEN $2='ov_pending' THEN $4 ELSE reviewed_by END,
+    future_kind='', updated_at=now() WHERE id=$1 AND stage='future'`,
+    [v.id, toOv ? 'ov_pending' : 'review', toOv ? defaultOvDue(s.today, s.meeting, s.voteDays, s.interval) : null, by.name]);
+  await log(v.id, toOv ? 'taken out of future reference: OV to be planned' : 'taken out of future reference: back to M-Com decision', by.id);
+  await changed();
+  go(back(v.id), 'msg', toOv ? 'Back in play. Plan the OV' : 'Back to the M-Com decision');
 }
 
 export async function markClash(f: FormData) {
@@ -250,7 +273,7 @@ export async function scheduleOv(f: FormData) {
 }
 
 /** Each member who went for the OV writes their own observations. */
-/** The OV fell through. The attempt is kept on record and the ticket stays open to be planned again. */
+/** The OV fell through. The attempt is kept on record and the ticket moves to Future reference. */
 export async function cancelOv(f: FormData) {
   await requireAccess();
   const v = await load(f);
@@ -260,12 +283,13 @@ export async function cancelOv(f: FormData) {
   await tx(async (c) => {
     await c.query('INSERT INTO ov_history (visitor_id, event, ov_date, ov_time, members, reason, by_name) VALUES ($1,\'cancelled\',$2,$3,$4,$5,$6)',
       [v.id, v.ov_date, v.ov_time, v.assignees.join(', '), reason, by.name]);
-    await c.query(`UPDATE visitors SET ov_date=NULL, ov_time='', updated_at=now() WHERE id=$1`, [v.id]);
+    await c.query(`UPDATE visitors SET stage='future', future_kind='ov_cancelled', future_note=$2, future_by=$3, future_on=$4, ov_date=NULL, ov_time='', updated_at=now() WHERE id=$1`,
+      [v.id, reason, by.name, (await getSettings()).today]);
     await c.query('DELETE FROM assignments WHERE visitor_id=$1', [v.id]);
   });
-  await log(v.id, `OV cancelled${v.ov_date ? ' (was ' + v.ov_date + ')' : ''}${reason ? '. Reason: ' + reason : ''}`, by.id);
+  await log(v.id, `OV cancelled, moved to future reference${v.ov_date ? ' (was ' + v.ov_date + ')' : ''}${reason ? '. Reason: ' + reason : ''}`, by.id);
   await changed();
-  go(back(v.id), 'msg', 'OV cancelled and kept on record. Plan a new one when ready');
+  go(back(v.id), 'msg', 'OV cancelled. The ticket is kept under Future reference');
 }
 
 export async function saveObservation(f: FormData) {

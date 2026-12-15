@@ -9,6 +9,7 @@ export type Visitor = {
   references_note: string; positives: string; negatives: string; recommendation: '' | 'yes' | 'no'; conclusion: string;
   inclusions: string; exclusions: string; clash_with: string; clash_note: string; clash_by: string; clash_on: string | null;
   removed_by: string; removed_on: string | null; removed_reason: string; folder_title: string;
+  future_kind: '' | 'ov_cancelled' | 'not_sure'; future_note: string; future_by: string; future_on: string | null;
   status_text: string; status_by: string; status_at: Date | null;
   reviewed_by: string; decided_by: string; decision_note: string; decided_on: string | null; induction_date: string | null; inducted: boolean;
   drive_folder_url: string; updated_at: Date;

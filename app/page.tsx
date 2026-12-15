@@ -36,11 +36,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ m
   const pipeline = [
     { label: 'Awaiting review', value: count('review'), color: '#8a8f98' },
     { label: 'OV pending', value: count('ov_pending'), color: '#3b6ea5' },
-    { label: 'Discussion', value: count('discussion'), color: '#d9822b' },
+    { label: 'Discussion', value: count('discussion'), color: '#c2b13a' },
     { label: 'Voting', value: count('voting'), color: '#7d5ba6' },
     { label: 'Approved', value: count('approved'), color: '#2f7d57' },
+    { label: 'Future reference', value: count('future'), color: '#d9822b' },
     { label: 'Not approved', value: count('rejected') + count('dropped') + count('removed'), color: '#8a1c2b' },
-    { label: 'Category clash', value: count('clash'), color: '#c2b13a' },
+    { label: 'Category clash', value: count('clash'), color: '#8a8f98' },
   ];
   const thisWeek = weekStart(s.today);
   const weeks = Array.from({ length: 8 }, (_, i) => addDays(thisWeek, -7 * (7 - i)));
@@ -136,6 +137,22 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ m
               );
             })}
           </div>
+        </section>
+        <section className="card">
+          <h2>Future reference ({count('future')})</h2>
+          <p className="muted">Cancelled OVs and visitors the M-Com is not sure about. Kept for the future.</p>
+          {count('future') === 0 && <p className="muted">Nothing here yet.</p>}
+          <ul className="status-list obs-feed">
+            {visitors.filter((v) => v.stage === 'future').map((v) => (
+              <li key={v.id}>
+                <Link href={`/visitors/${v.id}`}><b>{v.name}</b></Link>{v.company && ` · ${v.company}`}{' '}
+                <span className="badge warn">{v.future_kind === 'ov_cancelled' ? 'OV cancelled' : 'Not sure'}</span>
+                {v.future_note && <> · <i>{v.future_note}</i></>}
+                {v.status_text && <><br />Status: <b>{v.status_text}</b></>}
+                <span className="muted"> · {v.future_by}{v.future_on && `, ${formatDate(v.future_on)}`}</span>
+              </li>
+            ))}
+          </ul>
         </section>
         <section className="card">
           <h2>Cancelled OVs ({cancelled.length})</h2>
