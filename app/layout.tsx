@@ -22,6 +22,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
             <nav>
               <Link href="/">Dashboard</Link>
               <Link href="/visitors">Visitors</Link>
+              <Link href="/status">Status</Link>
               <Link href="/team">Team</Link>
               <Link href="/settings">Settings</Link>
             </nav>

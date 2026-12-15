@@ -85,24 +85,17 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ m
       </div>
 
       <section className="card">
-        <h2>Status board: open tickets</h2>
-        {open.length === 0 ? <p className="muted">No open tickets.</p> : (
-          <div className="scroll"><table>
-            <thead><tr><th>Ticket</th><th>Visitor</th><th>Stage</th><th>Status</th><th>Updated by</th><th>Due</th></tr></thead>
-            <tbody>
-              {open.map((v) => (
-                <tr key={v.id}>
-                  <td>{ticketCode(v.id)}</td>
-                  <td><Link href={`/visitors/${v.id}`}><b>{v.name}</b></Link>{v.company && <span className="muted"> · {v.company}</span>}</td>
-                  <td><span className={`stage s-${v.stage}`}>{STAGES[v.stage as Stage]}</span></td>
-                  <td>{v.status_text ? <b>{v.status_text}</b> : <span className="muted">No status</span>}</td>
-                  <td className="muted">{v.status_by ? `${v.status_by}, ${v.status_at!.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' })}` : '—'}</td>
-                  <td>{deadlineOf(v) ? formatDate(deadlineOf(v)!) : '—'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table></div>
-        )}
+        <div className="row">
+          <h2>Ticket status</h2>
+          <Link className="btn secondary" href="/status">View all statuses</Link>
+        </div>
+        <p>
+          <b>{open.filter((v) => v.status_text).length}</b> of {open.length} open tickets have a status
+          {open.some((v) => !v.status_text) && <> · <span className="muted">{open.filter((v) => !v.status_text).length} without one</span></>}
+        </p>
+        {[...open].filter((v) => v.status_text).sort((a, b) => +(b.status_at ?? 0) - +(a.status_at ?? 0)).slice(0, 3).map((v) => (
+          <p key={v.id} className="status-line"><Link href={`/visitors/${v.id}`}><b>{v.name}</b></Link>: {v.status_text}</p>
+        ))}
       </section>
 
       <div className="charts">
