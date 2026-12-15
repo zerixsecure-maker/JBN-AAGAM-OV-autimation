@@ -3,7 +3,7 @@ import { requireAccess } from '@/lib/access';
 import { activeMembers, getAllObservations, getOvHistory, getSettings, listVisitors, type Visitor } from '@/lib/data';
 import { q } from '@/lib/db';
 import { daysBetween, formatDate, addDays, weekStart } from '@/lib/dates';
-import { OPEN_STAGES, isOverdue, deadlineOf, type Stage } from '@/lib/workflow';
+import { OPEN_STAGES, STAGES, ticketCode, isOverdue, deadlineOf, type Stage } from '@/lib/workflow';
 import { statusMessage } from '@/lib/messages';
 import { driveConfigured } from '@/lib/drive';
 import Ticket from '@/components/Ticket';
@@ -83,19 +83,26 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ m
         <Link className="stat" href="/visitors?show=approved"><b>{count('approved')}</b>Approved</Link>
       </div>
 
-      {visitors.some((v) => v.status_text) && (
-        <section className="card">
-          <h2>Latest status updates</h2>
-          <ul className="status-list">
-            {[...visitors].filter((v) => v.status_text).sort((a, b) => +(b.status_at ?? 0) - +(a.status_at ?? 0)).slice(0, 10).map((v) => (
-              <li key={v.id}>
-                <Link href={`/visitors/${v.id}`}><b>{v.name}</b></Link>: {v.status_text}{' '}
-                <span className="muted">· {v.status_by}, {v.status_at!.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' })}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <section className="card">
+        <h2>Status board: open tickets</h2>
+        {open.length === 0 ? <p className="muted">No open tickets.</p> : (
+          <div className="scroll"><table>
+            <thead><tr><th>Ticket</th><th>Visitor</th><th>Stage</th><th>Status</th><th>Updated by</th><th>Due</th></tr></thead>
+            <tbody>
+              {open.map((v) => (
+                <tr key={v.id}>
+                  <td>{ticketCode(v.id)}</td>
+                  <td><Link href={`/visitors/${v.id}`}><b>{v.name}</b></Link>{v.company && <span className="muted"> · {v.company}</span>}</td>
+                  <td><span className={`stage s-${v.stage}`}>{STAGES[v.stage as Stage]}</span></td>
+                  <td>{v.status_text ? <b>{v.status_text}</b> : <span className="muted">No status</span>}</td>
+                  <td className="muted">{v.status_by ? `${v.status_by}, ${v.status_at!.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' })}` : '—'}</td>
+                  <td>{deadlineOf(v) ? formatDate(deadlineOf(v)!) : '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table></div>
+        )}
+      </section>
 
       <div className="charts">
         <div className="card"><h2>Where visitors are now</h2><Donut data={pipeline} sub="visitors" /></div>
