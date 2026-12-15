@@ -408,7 +408,7 @@ export async function reopen(f: FormData) {
   const by = await who(f, back(v.id));
   const stage = v.ov_done_on ? 'discussion' : v.reviewed_by ? 'ov_pending' : 'review';
   await q(
-    `UPDATE visitors SET stage=$2, decided_on=NULL, decided_by='', decision_note='', inducted=false, removed_by='', removed_on=NULL, removed_reason='',
+    `UPDATE visitors SET stage=$2, decided_on=NULL, decided_by='', decision_note='', inducted=false, removed_by='', removed_on=NULL, removed_reason='', future_kind='', future_note='', future_by='', future_on=NULL,
      vote_due=CASE WHEN $2 = 'discussion' THEN $3::date ELSE vote_due END,
      ov_due=CASE WHEN $2 = 'ov_pending' THEN $4::date ELSE ov_due END,
      interested=CASE WHEN interested='no' THEN 'maybe' ELSE interested END, updated_at=now() WHERE id=$1`,

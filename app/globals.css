@@ -75,3 +75,5 @@ details summary { cursor: pointer; font-weight: 600; margin-bottom: 8px; }
 .status-list li:first-child { border-top: 0; }
 .obs-feed { max-height: 420px; overflow-y: auto; }
 .obs-feed .obs:first-child { border-top: 0; margin-top: 0; padding-top: 0; }
+.chip { display: inline-block; padding: 4px 10px; margin: 2px 4px 2px 0; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--ink); text-decoration: none; font-size: .9rem; }
+.chip.on { background: var(--brand, #8a1c2b); color: #fff; border-color: transparent; }

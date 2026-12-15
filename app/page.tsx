@@ -98,6 +98,18 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ m
         ))}
       </section>
 
+      <section className="card">
+        <div className="row">
+          <h2>Closed and parked</h2>
+          <Link className="btn secondary" href="/closed">View list</Link>
+        </div>
+        <p>
+          {[['future', 'Future reference'], ['rejected', 'Rejected'], ['dropped', 'Not proceeding'], ['clash', 'Category clash'], ['removed', 'Removed']].map(([k, label]) => (
+            <Link key={k} className="chip" href={`/closed?group=${k}`}>{label} ({count(k as Stage)})</Link>
+          ))}
+        </p>
+      </section>
+
       <div className="charts">
         <div className="card"><h2>Where visitors are now</h2><Donut data={pipeline} sub="visitors" /></div>
         <div className="card"><h2>This meeting cycle</h2><Ring value={decided.length} total={cycleTotal} label="visitors decided out of those open or decided since the last meeting" /></div>
