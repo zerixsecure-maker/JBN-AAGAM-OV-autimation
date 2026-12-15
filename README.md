@@ -72,3 +72,4 @@ npm test
 
 - **Onboarding first**: saving a new visitor only records them. At the M-Com sitting, someone picks their name and chooses: proceed to OV, mark a category clash, or not interested / not proceeding.
 - **Delete permanently** appears only on tickets that were removed first. It needs a name and the ticket code typed, erases the ticket from the app, and leaves the Drive folder and old sheet rows for you to delete by hand.
+- **Status line**: any M-Com member can set a free-text status on any ticket (name required). It shows on the ticket, the ticket cards, the dashboard "Latest status updates" list and the Status column in the sheets. It only touches three new columns, never existing data.

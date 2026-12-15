@@ -20,6 +20,7 @@ export default function Ticket({ v, today }: { v: Visitor; today: string }) {
         <DueBadge v={v} today={today} />
       </div>
       <div className="muted">{ticketCode(v.id)}{v.company && ` · ${v.company}`}{v.category && ` · ${v.category}`}</div>
+      {v.status_text && <div className="status-line">Status: <b>{v.status_text}</b></div>}
       <div className="row">
         <span className={`stage s-${v.stage}`}>{STAGES[v.stage as Stage]}{v.decided_by && ` by ${v.decided_by}`}</span>
         <span className="muted">

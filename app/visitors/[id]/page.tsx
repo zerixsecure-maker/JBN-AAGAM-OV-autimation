@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 import {
-  castVote, completeOv, decide, deletePermanently, editVisitor, extendVoting, markClash, removeTicket, reopen, reviewVisitor, saveCategory,
+  castVote, completeOv, decide, deletePermanently, setStatus, editVisitor, extendVoting, markClash, removeTicket, reopen, reviewVisitor, saveCategory,
   saveInduction, saveObservation, scheduleOv,
 } from '../../actions';
 import { requireAccess } from '@/lib/access';
@@ -101,6 +101,24 @@ export default async function Page({ params, searchParams }: {
       )}
       {v.stage === 'clash' && <p className="notice bad"><b>Category clash with {v.clash_with}</b>, marked by {v.clash_by} on {formatDate(v.clash_on)}{v.clash_note && `. ${v.clash_note}`}. Saved in the “Category clashes” sheet.</p>}
       {v.stage === 'removed' && <p className="notice bad"><b>Removed by {v.removed_by}</b> on {formatDate(v.removed_on)}{v.removed_reason && `. ${v.removed_reason}`}. Files are kept in Drive under “Not approved”.</p>}
+      <section className="card">
+        <h2>Status</h2>
+        {v.status_text
+          ? <p className="status-line"><b>{v.status_text}</b> <span className="muted">· {v.status_by}{v.status_at && `, ${stamp(v.status_at)}`}</span></p>
+          : <p className="muted">No status set yet.</p>}
+        <form action={setStatus} key={v.status_text + String(v.status_at)}>
+          {id}
+          <label>Update status
+            <input name="status" list="status-ideas" maxLength={200} defaultValue={v.status_text} placeholder="e.g. Waiting for documents" />
+          </label>
+          <datalist id="status-ideas">
+            <option value="Waiting for documents" /><option value="Waiting for visitor reply" /><option value="OV date fixed" />
+            <option value="OV done, waiting for discussion" /><option value="On hold" /><option value="Waiting for M-Com meeting" />
+          </datalist>
+          <MemberSelect members={members} />
+          <Submit>Save status</Submit>
+        </form>
+      </section>
       {v.reviewed_by && <p className="muted">Approved for OV by {v.reviewed_by}</p>}
       {samePhone.length > 0 && <p className="notice warn">Same contact number as {samePhone.map((o) => `${o.name} (${ticketCode(o.id)})`).join(', ')}.</p>}
       {sameCategory.length > 0 && open && (

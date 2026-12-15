@@ -81,6 +81,20 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ m
         <Link className="stat" href="/visitors?show=approved"><b>{count('approved')}</b>Approved</Link>
       </div>
 
+      {visitors.some((v) => v.status_text) && (
+        <section className="card">
+          <h2>Latest status updates</h2>
+          <ul className="status-list">
+            {[...visitors].filter((v) => v.status_text).sort((a, b) => +(b.status_at ?? 0) - +(a.status_at ?? 0)).slice(0, 10).map((v) => (
+              <li key={v.id}>
+                <Link href={`/visitors/${v.id}`}><b>{v.name}</b></Link>: {v.status_text}{' '}
+                <span className="muted">· {v.status_by}, {v.status_at!.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' })}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <div className="charts">
         <div className="card"><h2>Where visitors are now</h2><Donut data={pipeline} sub="visitors" /></div>
         <div className="card"><h2>This meeting cycle</h2><Ring value={decided.length} total={cycleTotal} label="visitors decided out of those open or decided since the last meeting" /></div>

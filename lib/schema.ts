@@ -99,6 +99,9 @@ ALTER TABLE visitors ADD COLUMN IF NOT EXISTS removed_by TEXT NOT NULL DEFAULT '
 ALTER TABLE visitors ADD COLUMN IF NOT EXISTS removed_on DATE;
 ALTER TABLE visitors ADD COLUMN IF NOT EXISTS removed_reason TEXT NOT NULL DEFAULT '';
 ALTER TABLE visitors ADD COLUMN IF NOT EXISTS folder_title TEXT NOT NULL DEFAULT '';
+ALTER TABLE visitors ADD COLUMN IF NOT EXISTS status_text TEXT NOT NULL DEFAULT '';
+ALTER TABLE visitors ADD COLUMN IF NOT EXISTS status_by TEXT NOT NULL DEFAULT '';
+ALTER TABLE visitors ADD COLUMN IF NOT EXISTS status_at TIMESTAMPTZ;
 ALTER TABLE visitors DROP CONSTRAINT IF EXISTS visitors_stage_check;
 ALTER TABLE visitors ADD CONSTRAINT visitors_stage_check CHECK (stage IN
   ('review','ov_pending','discussion','voting','approved','rejected','dropped','clash','removed'));

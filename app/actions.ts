@@ -164,6 +164,20 @@ export async function reviewVisitor(f: FormData) {
   go(back(v.id), 'msg', approve ? 'Approved for OV. Assign the OV members next' : 'Closed as not proceeding');
 }
 
+/** A free-form status line any M-Com member can set on any ticket. Only the three status columns change. */
+export async function setStatus(f: FormData) {
+  await requireAccess();
+  const v = await load(f);
+  const by = await who(f, back(v.id));
+  const status = text(f, 'status', 200);
+  if (status === v.status_text) go(back(v.id), 'msg', 'Status unchanged');
+  await q('UPDATE visitors SET status_text = $2, status_by = $3, status_at = CASE WHEN $2 = \'\' THEN NULL ELSE now() END WHERE id = $1',
+    [v.id, status, status ? by.name : '']);
+  await log(v.id, status ? `status set to "${status}"` : 'cleared the status', by.id);
+  await changed();
+  go(back(v.id), 'msg', status ? 'Status updated' : 'Status cleared');
+}
+
 export async function markClash(f: FormData) {
   await requireAccess();
   const v = await load(f);

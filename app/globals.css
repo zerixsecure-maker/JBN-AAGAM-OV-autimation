@@ -69,3 +69,7 @@ details summary { cursor: pointer; font-weight: 600; margin-bottom: 8px; }
 .hbar .track { background: var(--line); border-radius: 6px; height: 12px; overflow: hidden; display: block; }
 .hbar .track span { display: block; height: 100%; border-radius: 6px; }
 .obs { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 10px; }
+.status-line { margin: 4px 0; }
+.status-list { list-style: none; margin: 0; padding: 0; }
+.status-list li { padding: 5px 0; border-top: 1px solid var(--line); }
+.status-list li:first-child { border-top: 0; }
