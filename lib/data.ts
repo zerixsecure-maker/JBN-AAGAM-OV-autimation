@@ -35,6 +35,18 @@ export type Observation = {
   visitor_id: number; member_id: number; name: string; references_note: string; positives: string; negatives: string;
   recommendation: '' | 'yes' | 'no'; remarks: string; updated_at: Date;
 };
+export type OvEvent = { id: number; visitor_id: number; event: 'scheduled' | 'rescheduled' | 'cancelled'; ov_date: string | null; ov_time: string; members: string; reason: string; by_name: string; created_at: Date; visitor: string };
+export type ObsRow = Observation & { visitor: string };
+
+/** Every OV plan, change and cancellation, newest first. Never deleted, so cancelled OVs stay on record. */
+export async function getOvHistory(): Promise<OvEvent[]> {
+  return q<OvEvent>(`SELECT h.*, v.name AS visitor FROM ov_history h JOIN visitors v ON v.id = h.visitor_id ORDER BY h.id DESC`);
+}
+export async function getAllObservations(): Promise<ObsRow[]> {
+  return q<ObsRow>(`SELECT o.*, m.name, v.name AS visitor FROM observations o JOIN members m ON m.id = o.member_id
+    JOIN visitors v ON v.id = o.visitor_id ORDER BY o.updated_at DESC`);
+}
+
 export async function getObservations(visitorId: number): Promise<Observation[]> {
   return q<Observation>(
     'SELECT o.*, m.name FROM observations o JOIN members m ON m.id = o.member_id WHERE o.visitor_id = $1 ORDER BY m.name', [visitorId]);

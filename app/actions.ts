@@ -237,12 +237,37 @@ export async function scheduleOv(f: FormData) {
        RETURNING (SELECT name FROM members WHERE id = member_id) AS name`, [v.id, ids]);
     return r.rows.map((x) => x.name);
   });
+  const newDate = date(f, 'ov_date');
+  const had = Boolean(v.ov_date) || v.assignees.length > 0;
+  const changedPlan = newDate !== v.ov_date || names.join(',') !== [...v.assignees].join(',');
+  if (changedPlan && (newDate || names.length)) {
+    await q('INSERT INTO ov_history (visitor_id, event, ov_date, ov_time, members, by_name) VALUES ($1,$2,$3,$4,$5,$6)',
+      [v.id, had ? 'rescheduled' : 'scheduled', newDate, text(f, 'ov_time', 30), names.join(', '), '']);
+  }
   await log(v.id, `OV plan: ${names.join(', ') || 'unassigned'}; date ${date(f, 'ov_date') ?? 'not fixed'}; due ${date(f, 'ov_due') ?? v.ov_due}`);
   await changed();
   go(back(v.id), 'msg', 'OV plan saved');
 }
 
 /** Each member who went for the OV writes their own observations. */
+/** The OV fell through. The attempt is kept on record and the ticket stays open to be planned again. */
+export async function cancelOv(f: FormData) {
+  await requireAccess();
+  const v = await load(f);
+  if (v.stage !== 'ov_pending') go(back(v.id), 'err', 'There is no pending OV to cancel');
+  const by = await who(f, back(v.id));
+  const reason = text(f, 'reason', 500);
+  await tx(async (c) => {
+    await c.query('INSERT INTO ov_history (visitor_id, event, ov_date, ov_time, members, reason, by_name) VALUES ($1,\'cancelled\',$2,$3,$4,$5,$6)',
+      [v.id, v.ov_date, v.ov_time, v.assignees.join(', '), reason, by.name]);
+    await c.query(`UPDATE visitors SET ov_date=NULL, ov_time='', updated_at=now() WHERE id=$1`, [v.id]);
+    await c.query('DELETE FROM assignments WHERE visitor_id=$1', [v.id]);
+  });
+  await log(v.id, `OV cancelled${v.ov_date ? ' (was ' + v.ov_date + ')' : ''}${reason ? '. Reason: ' + reason : ''}`, by.id);
+  await changed();
+  go(back(v.id), 'msg', 'OV cancelled and kept on record. Plan a new one when ready');
+}
+
 export async function saveObservation(f: FormData) {
   await requireAccess();
   const v = await load(f);

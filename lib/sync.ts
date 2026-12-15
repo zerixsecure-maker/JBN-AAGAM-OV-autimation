@@ -61,19 +61,22 @@ export async function buildTabs() {
     `SELECT a.created_at, a.visitor_id, v.name AS visitor, m.name AS member, a.action FROM activity a
      LEFT JOIN visitors v ON v.id = a.visitor_id LEFT JOIN members m ON m.id = a.member_id ORDER BY a.id`);
 
+  const ovCancels = (await q<{ visitor_id: number; reason: string }>(`SELECT visitor_id, reason FROM ov_history WHERE event = 'cancelled' ORDER BY id DESC`));
+
   return [
     {
       name: 'Tracker',
       headers: ['Ticket', 'Visitor', 'Company', 'Category', 'Contact', 'Email', 'Sponsor', 'Visit date', 'Interested', 'Stage',
         'Approved for OV by', 'OV members', 'OV date', 'OV time', 'OV mode', 'OV due', 'OV done on', 'Decision due', 'Votes yes', 'Votes no',
         'Inclusions', 'Exclusions', 'Decided by', 'Decision note', 'Decided on', 'Induction date', 'Inducted',
-        'Category clash with', 'Removed by', 'Removed on', 'Removed reason', 'Status', 'Status set by', 'Status updated',
+        'Category clash with', 'Removed by', 'Removed on', 'Removed reason', 'Status', 'Status set by', 'Status updated', 'OVs cancelled', 'Last OV cancel reason',
         ...Object.values(DOC_KINDS), 'Drive folder', 'Last updated'],
       rows: visitors.map((v) => [ticketCode(v.id), v.name, v.company, v.category, v.phone, v.email, v.sponsor, v.visit_date,
         v.interested, STAGES[v.stage as Stage], v.reviewed_by, v.assignees.join(', '), v.ov_date ?? '', v.ov_time, v.ov_mode, v.ov_due ?? '',
         v.ov_done_on ?? '', v.vote_due ?? '', v.yes, v.no, v.inclusions, v.exclusions, v.decided_by, v.decision_note, v.decided_on ?? '',
         v.induction_date ?? '', v.inducted ? 'Yes' : '', v.clash_with, v.removed_by, v.removed_on ?? '', v.removed_reason,
         v.status_text, v.status_by, v.status_at ? IST(v.status_at) : '',
+        ovCancels.filter((e) => e.visitor_id === v.id).length || '', ovCancels.find((e) => e.visitor_id === v.id)?.reason ?? '',
         links(v.id, 'orientation'), links(v.id, 'ov'), links(v.id, 'photos'), v.drive_folder_url, IST(v.updated_at)]),
     },
     {

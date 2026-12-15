@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { requireAccess } from '@/lib/access';
-import { activeMembers, getSettings, listVisitors, type Visitor } from '@/lib/data';
+import { activeMembers, getAllObservations, getOvHistory, getSettings, listVisitors, type Visitor } from '@/lib/data';
 import { q } from '@/lib/db';
 import { daysBetween, formatDate, addDays, weekStart } from '@/lib/dates';
 import { OPEN_STAGES, isOverdue, deadlineOf, type Stage } from '@/lib/workflow';
@@ -15,6 +15,8 @@ const byDeadline = (a: Visitor, b: Visitor) => (deadlineOf(a) ?? '9999').localeC
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ msg?: string; err?: string }> }) {
   await requireAccess();
+  const [obsAll, ovEvents] = await Promise.all([getAllObservations(), getOvHistory()]);
+  const cancelled = ovEvents.filter((e) => e.event === 'cancelled');
   const [visitors, members, s, votes] = await Promise.all([
     listVisitors(), activeMembers(), getSettings(),
     q<{ visitor_id: number; member_id: number }>('SELECT visitor_id, member_id FROM votes'),
@@ -105,6 +107,42 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ m
           <p><b>{decidedAll.length ? Math.round((approvedAll / decidedAll.length) * 100) : 0}%</b> approved ({approvedAll} of {decidedAll.length} decided)</p>
           <p><b>{avgDays ?? '—'}</b> days on average from visit to decision</p>
           <p><b>{count('clash')}</b> category clash(es) recorded</p></div>
+      </div>
+
+      <div className="charts">
+        <section className="card">
+          <h2>OV observations ({obsAll.length})</h2>
+          {obsAll.length === 0 && <p className="muted">No observations yet.</p>}
+          <div className="obs-feed">
+            {[...new Set(obsAll.map((o) => o.visitor_id))].map((vid) => {
+              const rows = obsAll.filter((o) => o.visitor_id === vid);
+              return (
+                <div className="obs" key={vid}>
+                  <Link href={`/visitors/${vid}`}><b>{rows[0].visitor}</b></Link>
+                  {rows.map((o) => (
+                    <p key={o.member_id} className="pre">
+                      <b>{o.name}</b> <span className="muted">({o.recommendation === 'yes' ? 'induct' : o.recommendation === 'no' ? 'do not induct' : 'no recommendation'})</span>
+                      {o.positives && <><br />+ {o.positives}</>}{o.negatives && <><br />− {o.negatives}</>}{o.remarks && <><br />{o.remarks}</>}
+                    </p>
+                  ))}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+        <section className="card">
+          <h2>Cancelled OVs ({cancelled.length})</h2>
+          <p className="muted">Kept for tracking. Open the ticket to plan a new OV.</p>
+          {cancelled.length === 0 && <p className="muted">No OV has been cancelled.</p>}
+          <ul className="status-list obs-feed">
+            {cancelled.map((e) => (
+              <li key={e.id}>
+                <Link href={`/visitors/${e.visitor_id}`}><b>{e.visitor}</b></Link>: {e.ov_date ? formatDate(e.ov_date) : 'no date'} · {e.members || 'no members'}
+                {e.reason && <> · <i>{e.reason}</i></>} <span className="muted">· {e.by_name}, {e.created_at.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' })}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
       </div>
 
       <h2>All open visitors, most urgent first</h2>

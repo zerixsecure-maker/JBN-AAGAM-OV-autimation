@@ -1,10 +1,10 @@
 import { notFound } from 'next/navigation';
 import {
-  castVote, completeOv, decide, deletePermanently, setStatus, editVisitor, extendVoting, markClash, removeTicket, reopen, reviewVisitor, saveCategory,
+  castVote, cancelOv, completeOv, decide, deletePermanently, setStatus, editVisitor, extendVoting, markClash, removeTicket, reopen, reviewVisitor, saveCategory,
   saveInduction, saveObservation, scheduleOv,
 } from '../../actions';
 import { requireAccess } from '@/lib/access';
-import { activeMembers, getObservations, getSettings, getVisitor, listVisitors, type Observation } from '@/lib/data';
+import { activeMembers, getObservations, getOvHistory, getSettings, getVisitor, listVisitors, type Observation } from '@/lib/data';
 import { q } from '@/lib/db';
 import { formatDate } from '@/lib/dates';
 import { DOC_KINDS, OPEN_STAGES, STAGES, ticketCode, type DocKind, type Stage } from '@/lib/workflow';
@@ -52,6 +52,7 @@ export default async function Page({ params, searchParams }: {
     q('SELECT a.action, a.created_at, m.name FROM activity a LEFT JOIN members m ON m.id=a.member_id WHERE visitor_id=$1 ORDER BY a.id DESC', [v.id]),
     getObservations(v.id),
   ]);
+  const ovHistory = (await getOvHistory()).filter((h) => h.visitor_id === v.id);
   const id = <input type="hidden" name="id" value={v.id} />;
   const stamp = (d: Date) => d.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' });
   const open = OPEN_STAGES.includes(v.stage as Stage);
@@ -182,7 +183,32 @@ export default async function Page({ params, searchParams }: {
             <Submit>Save plan</Submit>
           </form>
           <Copy text={assignmentMessage(v)} label="Copy assignment message" />
+          <details>
+            <summary>Cancel this OV</summary>
+            <p className="muted">The cancelled OV stays on record for future reference. The ticket stays open so a new OV can be planned.</p>
+            <form action={cancelOv}>
+              {id}
+              <MemberSelect members={members} />
+              <label>Reason<input name="reason" maxLength={500} /></label>
+              <Submit className="btn secondary">Cancel OV</Submit>
+            </form>
+          </details>
           {v.ov_date && <a className="btn secondary" href={calendarLink(v)} target="_blank" rel="noreferrer">Add to Google Calendar</a>}
+        </section>
+      )}
+
+      {ovHistory.length > 0 && (
+        <section className="card">
+          <h2>OV plan history</h2>
+          <ul className="status-list">
+            {ovHistory.map((h) => (
+              <li key={h.id}>
+                <span className={`badge ${h.event === 'cancelled' ? 'bad' : 'calm'}`}>{h.event}</span>{' '}
+                {h.ov_date ? formatDate(h.ov_date) : 'no date'}{h.ov_time && ` ${h.ov_time}`} · {h.members || 'no members'}
+                {h.reason && <> · <i>{h.reason}</i></>} <span className="muted">· {h.by_name && `${h.by_name}, `}{stamp(h.created_at)}</span>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
 
